@@ -1,0 +1,9 @@
+import assert from 'node:assert/strict';
+const {OfflineAudioContext,AudioBuffer}=await import(process.env.ALICE_AUDIO_QA_MODULE||'node-web-audio-api');
+import {renderAudioBlock} from '../dist/audio-render.js';
+import {sourceAt} from '../dist/edit-tools.js';
+globalThis.OfflineAudioContext=OfflineAudioContext;
+const rate=48000;
+function fixture(speedCurve,speed=1){const duration=1,buffer=new AudioBuffer({length:rate*4,sampleRate:rate,numberOfChannels:1}),data=new Float32Array(rate*4);for(let i=0;i<data.length;i++)data[i]=.2*Math.sin(2*Math.PI*220*i/rate);buffer.copyToChannel(data,0);const c={id:'audio',type:'audio',track:'a1',start:0,offset:.17,duration,volume:100,fadeIn:0,fadeOut:0,speed,speedCurve};const iter=(async function*(){for(let i=0;i<16;i++){const b=new AudioBuffer({length:12000,sampleRate:rate,numberOfChannels:1});b.copyToChannel(data.slice(i*12000,(i+1)*12000),0);yield {buffer:b,timestamp:i*.25,duration:.25};}})();return {p:{tracks:[{id:'a1',enabled:true}],clips:[c]},c,iter};}
+for(const [name,curve,speed] of [['normal',undefined,1],['double',undefined,2],['ramp',[{at:0,rate:.5},{at:.4,rate:2},{at:1,rate:1}],1]]){const {p,c,iter}=fixture(curve,speed),cursor={iter,next:await iter.next()},out=[];for(let t=0;t<1;t+=.5){const b=await renderAudioBlock(p,new Map([['audio',cursor]]),t,t+.5,rate,1);out.push(...b.getChannelData(0));}let squared=0,signal=0,zero=0;for(let i=100;i<out.length-100;i++){const expected=.2*Math.sin(2*Math.PI*220*sourceAt(c,i/rate));squared+=(out[i]-expected)**2;signal+=out[i]**2;if(Math.abs(out[i])<1e-8)zero++;}const rmse=Math.sqrt(squared/(out.length-200)),rms=Math.sqrt(signal/(out.length-200));console.log({name,samples:out.length,rmse,rms,zero});assert.ok(rms>.1&&rms<.16);assert.ok(rmse<.009);}
+console.log('Three real offline audio renders passed.');

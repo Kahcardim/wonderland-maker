@@ -1,0 +1,13 @@
+.alice-photo,.turtle-photo{display:inline-block;position:relative;overflow:hidden;border-radius:50%;flex-shrink:0;box-sizing:border-box;vertical-align:middle}
+.alice-photo{width:44px;height:44px;background:#2c182d;border:1px solid #d991cb66}
+.alice-photo img{position:absolute;width:250%;height:auto;max-width:none;left:-65%;top:-67%;display:block}
+.turtle-photo{width:36px;height:36px;background:#162b22;border:1px solid #9fcf8c66}
+.turtle-photo img{position:absolute;width:960%;height:auto;max-width:none;left:-212.5%;top:-68.75%;display:block}
+.sidebar .logo{gap:10px;font-size:15.5px;letter-spacing:-.5px}
+.sidebar .logo small{font-size:9px;letter-spacing:1px}
+.profile>.turtle-photo{background:#162b22;display:inline-block}
+.brand{gap:10px}.wonderland-name{font-family:Arial,sans-serif;font-size:17px;font-weight:700;letter-spacing:-.6px}
+.wonderland-name .brand-sub{letter-spacing:3px;font-size:9px}
+.hero h1{font-size:clamp(34px,4vw,64px);overflow-wrap:anywhere}
+.hero h1 em{display:block;font-size:1em}
+@media(max-width:600px){.wonderland-name{font-size:14px}.brand .alice-photo{width:34px;height:34px}.avatar.turtle-photo{width:30px;height:30px}}

@@ -4,6 +4,14 @@ Com Node.js 22 ou superior, execute `npm start` e abra `http://127.0.0.1:3000`. 
 
 O workflow .github/workflows/maker.yml testa pushes e pull requests. Na main, publica dist após os testes quando Pages está habilitado com GitHub Actions. Para migrar projetos locais entre endereços, exporte os projetos e mídias pelo editor.
 
+## Uso no celular
+
+Projetos, desfazer/refazer, exportação e as ferramentas de edição estão disponíveis em telas compactas. Na linha do tempo, deslize para navegar e toque para selecionar. Em **Ajustes**, informe início e duração sem arrastar. Ative **Arrastar clipes** para mover ou aparar diretamente pelo toque. O controle **Posição da prévia** também aceita as setas do teclado.
+
+O editor usa o navegador para processar os vídeos. A disponibilidade de importação, exportação e legendas depende dos codecs, APIs e memória do dispositivo. Para experimentar em outro dispositivo, abra a instalação HTTPS.
+
+Para rodar o teste de interface, execute `npm ci`, `npx playwright install chromium webkit` e `npm run test:mobile`. Use `MAKER_BROWSER=webkit` para rodar a mesma bateria no WebKit.
+
 # Alice Studio
 
 Editor pessoal de vídeo de Haze. Primeira versão funcional, com interface em português, processamento local e nenhuma API paga.

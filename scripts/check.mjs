@@ -1,0 +1,1 @@
+import {readdirSync} from 'node:fs';import {spawnSync} from 'node:child_process';for(const name of readdirSync('dist').filter(n=>n.endsWith('.js'))){const r=spawnSync(process.execPath,['--check','dist/'+name],{stdio:'inherit'});if(r.status)process.exit(r.status);}console.log('All application modules parse.');

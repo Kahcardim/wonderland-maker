@@ -1,0 +1,20 @@
+:focus-visible {
+  outline: 2px solid #e0caff;
+  outline-offset: 3px;
+}
+
+@media (max-width: 680px), (pointer: coarse) {
+  .sidebar a, .topline a, .hero-actions a, .quick-start a,
+  .filters button, .use-link, .preview-button, #template-preview button,
+  #template-preview .button {
+    min-height: 44px;
+  }
+  .topline a, .use-link, .preview-button { display: inline-flex; align-items: center; }
+  .search input { font-size: 16px; }
+  #template-preview {
+    max-width: calc(100% - 20px);
+    max-height: calc(100dvh - 20px);
+    overflow: auto;
+  }
+  #preview-close { min-width: 44px; }
+}
