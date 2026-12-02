@@ -52,11 +52,19 @@ try {
       const workspaceLayout = page.getByRole('combobox', { name: 'Disposição da área de trabalho' });
       const originalViewer = (await viewer.boundingBox()).height;
       const originalTimeline = (await timeline.boundingBox()).height;
-      await workspaceLayout.selectOption('preview');
+      const layoutToggle = page.getByRole('button', { name: 'Disposição da área de trabalho' });
+      const layoutMenu = page.getByRole('group', { name: 'Modos de visualização' });
+      async function chooseLayout(value, name) {
+        if (!touch) return workspaceLayout.selectOption(value);
+        await press(layoutToggle);
+        await press(layoutMenu.getByRole('button', { name, exact: true }));
+        await layoutMenu.waitFor({ state: 'hidden' });
+      }
+      await chooseLayout('preview', 'Prévia maior');
       assert.ok((await viewer.boundingBox()).height > originalViewer, 'Prévia maior');
-      await workspaceLayout.selectOption('timeline');
+      await chooseLayout('timeline', 'Linha do tempo maior');
       assert.ok((await timeline.boundingBox()).height > originalTimeline, 'Linha do tempo maior');
-      await workspaceLayout.selectOption('balanced');
+      await chooseLayout('balanced', 'Equilibrado');
       assert.ok(await checkNoOverflow());
 
       const focusButton = page.getByRole('button', { name: 'Ampliar prévia' });
@@ -89,14 +97,38 @@ try {
 
       const timelineHandle = page.getByRole('separator', { name: 'Altura da linha do tempo' });
       if (touch) {
-        assert.ok(await timelineHandle.isHidden());
+        await timelineHandle.waitFor();
+        const startingHeight = Number(await timelineHandle.getAttribute('aria-valuenow'));
+        const startingPreview = (await viewer.boundingBox()).height;
+        if (width === 390 && !useWebKit) {
+          const client = await context.newCDPSession(page);
+          await timelineHandle.scrollIntoViewIfNeeded();
+          const grip = await timelineHandle.boundingBox();
+          const x = Math.round(grip.x + grip.width / 2);
+          const y = Math.round(grip.y + grip.height / 2);
+          await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+          await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y + 45 }] });
+          await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+          await client.detach();
+        } else {
+          await timelineHandle.press('Shift+ArrowDown');
+        }
+        assert.ok(Number(await timelineHandle.getAttribute('aria-valuenow')) < startingHeight);
+        assert.ok((await viewer.boundingBox()).height > startingPreview);
+        assert.equal(await layoutToggle.innerText(), 'Personalizado');
+        if (width === 390) {
+          await page.reload();
+          await page.waitForFunction(() => document.querySelector('#timeline-position').max === '15');
+          assert.equal(await layoutToggle.innerText(), 'Personalizado');
+        }
+        await chooseLayout('balanced', 'Equilibrado');
         const rail = page.locator('.rail');
         const railBox = await rail.boundingBox();
         const viewerBox = await viewer.boundingBox();
         const timelineBox = await timeline.boundingBox();
         assert.ok(railBox.x + railBox.width <= viewerBox.x + 1);
         assert.ok(Math.abs(railBox.y - viewerBox.y) < 2);
-        assert.ok(Math.abs(viewerBox.y + viewerBox.height - timelineBox.y) < 2);
+        assert.ok(Math.abs(viewerBox.y + viewerBox.height + (await timelineHandle.boundingBox()).height - timelineBox.y) < 2);
         assert.ok(await rail.evaluate(el => el.scrollWidth - el.clientWidth <= 1));
         const tracks = page.locator('#timeline-scroll .lane');
         assert.equal(await tracks.count(), 5);
@@ -104,8 +136,11 @@ try {
         await labels.getByText('Legendas', { exact: true }).waitFor();
         await labels.getByText('Vídeo principal', { exact: true }).waitFor();
         await press(rail.getByRole('button', { name: 'Legendas', exact: true }));
-        const captionDrawer = page.getByRole('dialog', { name: 'Studio de legendas' });
+        const captionDrawer = page.getByRole('complementary', { name: 'Studio de legendas' });
         await captionDrawer.getByRole('button', { name: 'Adicionar legenda' }).waitFor();
+        assert.ok(await captionDrawer.evaluate(panel => panel.parentElement.matches('.workspace')));
+        assert.equal(await page.locator('dialog[open]').count(), 0);
+        assert.ok(await page.getByRole('button', { name: 'Reproduzir' }).isEnabled());
         await captionDrawer.getByRole('button', { name: 'Gerar legendas do vídeo' }).waitFor();
         await press(captionDrawer.getByRole('button', { name: 'Fechar painel de ferramentas' }));
         await captionDrawer.waitFor({ state: 'hidden' });
@@ -172,7 +207,7 @@ try {
       const toggle = page.getByRole('button', { name: 'Ajustes de propriedades' });
       if (touch) {
         await press(toggle);
-        const inspector = page.getByRole('dialog', { name: 'Propriedades' });
+        const inspector = page.locator('#workspace-inspector');
         await inspector.getByLabel('Duração (s)').waitFor();
         await press(inspector.getByRole('button', { name: 'Fechar propriedades' }));
         assert.equal(await page.locator(':focus').getAttribute('id'), 'inspector-toggle');
@@ -212,9 +247,10 @@ try {
         const captionTab = page.locator('.rail').getByRole('button', { name: 'Legendas', exact: true });
         const beforeCaptions = await page.locator('.clip.caption').count();
         await press(captionTab);
-        const drawer = page.getByRole('dialog', { name: 'Studio de legendas' });
+        const drawer = page.getByRole('complementary', { name: 'Studio de legendas' });
         await press(drawer.getByRole('button', { name: 'Adicionar legenda' }));
-        await press(drawer.getByRole('button', { name: 'Fechar painel de ferramentas' }));
+        await drawer.waitFor({ state: 'hidden' });
+        assert.equal(await captionTab.getAttribute('aria-expanded'), 'false');
         assert.equal(await page.locator('.clip.caption').count(), beforeCaptions + 1);
         assert.equal(await page.locator('.clip.caption[aria-pressed=true]').count(), 1);
 

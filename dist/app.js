@@ -1,5 +1,5 @@
-import {setupClipIndex, setupPreviewFocus, setupMobileLibrary} from './editor-navigation.js?v=1';
-import {setupWorkspacePanels} from './workspace-panels.js?v=1';
+import {setupClipIndex, setupPreviewFocus, setupEditingPanels} from './editor-navigation.js?v=2';
+import {setupWorkspacePanels} from './workspace-panels.js?v=2';
 import {LAYOUTS,applyLayout} from './layouts.js?v=0.5.2';
 import {setupStudio} from './studio-pro.js?v=0.5.2';
 import {sourceAt,speedAt,integratedSpeed,slicedSpeed} from './edit-tools.js?v=0.5.2';
@@ -11,9 +11,9 @@ import {TRACKS,uid,clamp,duration,activeClips,blankProject,makeClip,splitClip,pr
 import {exportProject} from './exporter.js?v=0.5.2';
 import {CAPTION_STYLES,makeCaption,estimateWords,trimCaptionWords,captionsOverlap} from './captions.js?v=0.5.2';
 import {TRANSITIONS,previousVisual,transitionFor,setTransition,clipGainAt} from './transitions.js?v=0.5.2';
-import {enhancePanels} from './panels-v3.js?v=0.5.2';
+import {enhancePanels} from './panels-v3.js?v=mobile-panels1';
 import {FONT_FAMILIES,ensureFonts} from './typography.js?v=0.5.2';
-import {createPanels} from './panels.js?v=0.5.2';
+import {createPanels} from './panels.js?v=mobile-panels1';
 
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const paths={hand:'M8 12V5a2 2 0 0 1 4 0v6-7a2 2 0 0 1 4 0v7-5a2 2 0 0 1 4 0v8a7 7 0 0 1-7 7h-1c-2 0-3-1-4-3l-4-5a2 2 0 0 1 3-2l1 1',expand:'M4 9V4h5 M15 4h5v5 M20 15v5h-5 M9 20H4v-5',captions:'M3 5h18v14H3z M6 10h4 M6 14h4 M14 10h4 M14 14h4',transition:'M4 5h7v14H4z M14 5h7v14h-7z M8 12h9 M13 9l4 3-4 3',
@@ -83,8 +83,8 @@ async function importFiles(files){if(exporting||importing)return;pause();importi
    if(!undoSaved){checkpoint();undoSaved=true;}const a=await hydrate({id:uid(),name:file.name,type,duration:length,size:file.size,mime:file.type},file);project.assets.push(metadata(a));await storeAsset(a);added++;
   }catch(e){toast(`${file.name}: ${e.message}`,true);}finally{input?.dispose();}
  }}finally{importing=false;$('#media-input').value='';renderAll();queueSave();if(added||relinked)toast(`${added?`${added} mídia(s) importada(s)`:''}${added&&relinked?' · ':''}${relinked?`${relinked} reconectada(s)`:''}.`);}}
-function addAsset(id,track,start=time){if(project.clips.length>=500){toast('Limite de 500 clipes por projeto.',true);return;}const a=assets.get(id);if(!a){$('#media-input').click();toast('Selecione o arquivo original para reconectar esta mídia.');return;}checkpoint();const target=track||(a.type==='audio'?'a1':'v1');const c=makeClip(a,target,Math.round(start*30)/30);project.clips.push(c);project.demo=false;selected=c.id;renderAll();queueSave();}
-function addText(kind){if(project.clips.length>=500){toast('Limite de 500 clipes por projeto.',true);return;}checkpoint();const presets={title:{text:'Seu próximo\ngrande filme.',fontSize:11,weight:700,y:50},subtitle:{text:'Cada detalhe conta uma história.',fontSize:5,weight:500,y:80},label:{text:'UM NOVO CAPÍTULO',fontSize:3,weight:700,y:25}};const c={...makeClip({id:null,name:'Título',type:'text'},'t1',time),duration:5,...presets[kind],color:'#ffffff',align:'center',fontFamily:'Arial',animation:'fade-up'};c.name=c.text.replace(/\n/g,' ');project.clips.push(c);project.demo=false;selected=c.id;renderAll();queueSave();}
+function addAsset(id,track,start=time){if(project.clips.length>=500){toast('Limite de 500 clipes por projeto.',true);return;}const a=assets.get(id);if(!a){$('#media-input').click();toast('Selecione o arquivo original para reconectar esta mídia.');return;}checkpoint();const target=track||(a.type==='audio'?'a1':'v1');const c=makeClip(a,target,Math.round(start*30)/30);project.clips.push(c);project.demo=false;selected=c.id;renderAll();queueSave();dismissEditingPanel();}
+function addText(kind){if(project.clips.length>=500){toast('Limite de 500 clipes por projeto.',true);return;}checkpoint();const presets={title:{text:'Seu próximo\ngrande filme.',fontSize:11,weight:700,y:50},subtitle:{text:'Cada detalhe conta uma história.',fontSize:5,weight:500,y:80},label:{text:'UM NOVO CAPÍTULO',fontSize:3,weight:700,y:25}};const c={...makeClip({id:null,name:'Título',type:'text'},'t1',time),duration:5,...presets[kind],color:'#ffffff',align:'center',fontFamily:'Arial',animation:'fade-up'};c.name=c.text.replace(/\n/g,' ');project.clips.push(c);project.demo=false;selected=c.id;renderAll();queueSave();dismissEditingPanel();}
 function removeSelected(){if(!selected)return;checkpoint();const ids=selection.size?selection:new Set([selected]);project.clips=project.clips.filter(c=>!ids.has(c.id));selection.clear();selected=null;selection.clear();time=clamp(time,0,duration(project));renderAll();queueSave();}
 function duplicateSelected(){if(project.clips.length>=500){toast('Limite de 500 clipes por projeto.',true);return;}const c=project.clips.find(c=>c.id===selected);if(!c)return;checkpoint();const copy={...structuredClone(c),id:uid(),start:c.start+c.duration};delete copy.transition;if(c.type==='caption'){for(const cue of project.clips.filter(x=>x.type==='caption').sort((a,b)=>a.start-b.start))if(copy.start<cue.start+cue.duration&&copy.start+copy.duration>cue.start)copy.start=cue.start+cue.duration;}project.clips.push(copy);selected=copy.id;renderAll();queueSave();}
 function splitSelected(){if(project.clips.length>=500){toast('Limite de 500 clipes por projeto.',true);return;}const c=project.clips.find(c=>c.id===selected);if(!c)return;const parts=splitClip(c,time);if(!parts){toast('Posicione o cursor dentro do clipe para dividir.');return;}checkpoint();project.clips.splice(project.clips.indexOf(c),1,...parts);selected=parts[1].id;renderAll();queueSave();}
@@ -98,7 +98,7 @@ function renderLibrary(){
  $('#library-title').textContent={templates:'Modelos editáveis',layouts:'Layouts de composição',media:'Sua biblioteca',audio:'Biblioteca de áudio',text:'Dê voz às suas ideias',project:'Seu projeto',captions:'Studio de legendas',transitions:'Transições'}[tab];$('#asset-count').textContent=tab==='audio'?project.assets.filter(a=>a.type==='audio').length:project.assets.length;$('#asset-count').hidden=['text','project','captions','transitions','templates','layouts'].includes(tab);
  const el=$('#library-content');
  if(tab==='templates'){el.innerHTML=`<p class="panel-description">Modelos completos para começar.<br>A edição atual fica salva nos seus projetos.</p><div class="editor-template-grid">${TEMPLATES.map(m=>`<article class="editor-template-card"><a href="./editor.html?template=${m.id}"><img src="${m.cover}" alt=""><span>${esc(m.name)}</span><small>${m.ratio} · ${m.length} s · ${esc(m.category)}</small></a><a class="button primary compact full" href="./editor.html?template=${m.id}">Usar este modelo</a></article>`).join('')}</div><a class="button subtle full" href="./">Abrir galeria e prévias</a>`;el.querySelectorAll('a').forEach(a=>a.onclick=async e=>{e.preventDefault();await saveNow();location.assign(a.href);});return;}
- if(tab==='layouts'){el.innerHTML=`<p class="panel-description">Composição pronta para as suas cenas.<br>Selecione uma cena e aplique.</p><div class="layout-gallery">${LAYOUTS.map(m=>`<button class="layout-card" data-layout="${m.id}"><span class="layout-mini ${m.shape}"><i></i><b></b><em></em></span><strong>${m.name}</strong><small>${m.description}</small></button>`).join('')}</div><p class="hint">Altera a composição da cena e adiciona textos editáveis. Os layouts com duas cenas precisam de duas mídias diferentes. Use desfazer para recuperar a composição anterior.</p>`;el.querySelectorAll('[data-layout]').forEach(b=>b.onclick=()=>{try{const next=structuredClone(project),result=applyLayout(next,b.dataset.layout,selected,time);checkpoint();project=next;clearClipMedia();seek(result.start+.1);renderAll();queueSave();toast('Layout aplicado. Edite os textos e o enquadramento.');}catch(e){toast(e.message,true);}});return;}
+ if(tab==='layouts'){el.innerHTML=`<p class="panel-description">Composição pronta para as suas cenas.<br>Selecione uma cena e aplique.</p><div class="layout-gallery">${LAYOUTS.map(m=>`<button class="layout-card" data-layout="${m.id}"><span class="layout-mini ${m.shape}"><i></i><b></b><em></em></span><strong>${m.name}</strong><small>${m.description}</small></button>`).join('')}</div><p class="hint">Altera a composição da cena e adiciona textos editáveis. Os layouts com duas cenas precisam de duas mídias diferentes. Use desfazer para recuperar a composição anterior.</p>`;el.querySelectorAll('[data-layout]').forEach(b=>b.onclick=()=>{try{const next=structuredClone(project),result=applyLayout(next,b.dataset.layout,selected,time);checkpoint();project=next;clearClipMedia();seek(result.start+.1);renderAll();queueSave();dismissEditingPanel();toast('Layout aplicado. Edite os textos e o enquadramento.');}catch(e){toast(e.message,true);}});return;}
  if(refinements.renderLibrary(tab,el))return;
  if(tab==='text'){el.innerHTML=`<p class="panel-description">Uma frase pode mudar tudo. Adicione um texto e ajuste do seu jeito.</p><button class="text-preset" data-text="title"><strong>Adicionar título</strong><small>O começo de uma grande história.</small></button><button class="text-preset subtitle" data-text="subtitle"><strong>Adicionar subtítulo</strong><small>Os detalhes também merecem espaço.</small></button><button class="text-preset label" data-text="label"><strong>ADICIONAR ETIQUETA</strong><small>Um toque editorial.</small></button><p class="hint">Depois de adicionar, selecione o clipe na linha do tempo para editar o conteúdo.</p>`;return;}
  if(tab==='project'){el.innerHTML=`<p class="panel-description">Do cinema ao feed.<br>Escolha a tela da sua história.</p><h3 class="settings-title">Formato do projeto</h3>${formatOptions()}<label class="field">Cor do fundo<input type="color" id="project-bg" value="${project.background}"></label><h3 class="settings-title">Seus arquivos</h3><p class="hint">${project.assets.length} mídias · ${bytes([...assets.values()].reduce((n,a)=>n+(a.size||0),0))}<br>Processamento no seu computador.</p><button id="library-project-save" class="button subtle" style="width:100%">${icon('save')} Baixar projeto</button>`;bindFormat(el);$('#project-bg').onchange=e=>{checkpoint();project.background=e.target.value;draw();queueSave();};$('#library-project-save').onclick=downloadProject;return;}
@@ -109,7 +109,7 @@ function renderLibrary(){
  $$('.asset').forEach(card=>{card.ondragstart=e=>{e.dataTransfer.setData('application/alice-asset',card.dataset.asset);e.dataTransfer.effectAllowed='copy';};card.ondblclick=()=>addAsset(card.dataset.asset);});
 }
 function formatOptions(){return `<div class="format-options">${[['16:9','landscape','Paisagem'],['9:16','portrait','Vertical'],['1:1','square','Quadrado']].map(([r,shape,label])=>`<button data-ratio="${r}" class="format-option ${project.ratio===r?'active':''}"><span class="format-shape ${shape}"></span>${r}<span>${label}</span></button>`).join('')}</div>`;}
-function bindFormat(root){root.querySelectorAll('[data-ratio]').forEach(b=>b.onclick=()=>{checkpoint();project.ratio=b.dataset.ratio;resizePreview();renderAll();queueSave();});}
+function bindFormat(root){root.querySelectorAll('[data-ratio]').forEach(b=>b.onclick=()=>{checkpoint();project.ratio=b.dataset.ratio;resizePreview();renderAll();queueSave();dismissEditingPanel();});}
 const numeric=(name,label,value,min,max,step=1)=>`<label class="field">${label}<input data-prop="${name}" type="number" value="${value}" min="${min}" max="${max}" step="${step}"></label>`;
 const range=(name,label,value,min,max,step=1)=>`<label class="field">${label}<div class="field-range"><input data-prop="${name}" type="range" min="${min}" max="${max}" step="${step}" value="${value}"><input data-prop="${name}" aria-label="${label}" type="number" min="${min}" max="${max}" step="${step}" value="${value}"></div></label>`;
 function renderInspector(){const el=$('#inspector-content'),c=project.clips.find(c=>c.id===selected);if(refinements.renderInspector(c,el)){renderTrackPicker(c,el);return;}if(!c){el.innerHTML=`<div class="inspector-empty">${icon('cursor')}<p>Os detalhes fazem a diferença.<br>Selecione um clipe para ajustar.</p></div><div class="inspector-section"><h3 class="section-heading">Formato do projeto</h3>${formatOptions()}</div><div class="inspector-section"><h3 class="section-heading">Um espaço só seu ${icon('shield')}</h3><p class="hint">Edição e exportação acontecem aqui, no seu computador.</p><p class="hint">Prévia leve em ${$('#preview-quality').value}p. Exporte em outra resolução quando estiver pronto.</p></div>`;bindFormat(el);return;}
@@ -219,7 +219,7 @@ function updateToolSelection(){
   const active=button.dataset.tab===tab;
   button.classList.toggle('active',active);
   button.setAttribute('aria-pressed',String(active));
-  button.setAttribute('aria-controls','library-content');
+  button.setAttribute('aria-controls','workspace-library');
  }
 }
 $$('[data-tab]').forEach(el=>el.onclick=()=>{
@@ -380,29 +380,11 @@ async function openEntry(){
  }catch(e){toast(e.message||'Não foi possível abrir esta edição.',true);}
 }
 async function init(){await ensureFonts();try{db=await openDB();const saved=await dbGet('projects','current');if(saved){project=validateProject(saved);for(const meta of project.assets){const a=await dbGet('media',meta.id);if(a?.blob)try{await hydrate(meta,a.blob);}catch{}}resizePreview();renderAll();}else if(!new URLSearchParams(location.search).has('template'))await loadDemo();await openEntry();}catch{storageOkay=false;toast('O salvamento local está indisponível. Baixe o projeto para guardar sua edição.',true);renderAll();}finally{booting=false;syncMedia(true);queueSave();history=[];future=[];updateButtons();window.dispatchEvent(new Event('alice-ready'));requestAnimationFrame(tick);}}
-const panelApi={assets:()=>[...assets.values()],importMedia:()=>$('#media-input').click(),project:()=>project,selected:()=>selected,time:()=>time,checkpoint,select,seek,notify:toast,icon,download,clearMedia:clearClipMedia,redraw:()=>{renderTimeline();syncMedia(false);draw();updateButtons();queueSave();},refresh:()=>{renderAll();syncMedia(true);queueSave();},preview:(start,length)=>{pause();seek(start);previewEnd=Math.min(duration(project),start+length);playing=true;audioContext?.resume().catch(()=>{});lastTick=performance.now();syncMedia(true);draw();}};
+const panelApi={closePanel:()=>dismissEditingPanel(),assets:()=>[...assets.values()],importMedia:()=>$('#media-input').click(),project:()=>project,selected:()=>selected,time:()=>time,checkpoint,select,seek,notify:toast,icon,download,clearMedia:clearClipMedia,redraw:()=>{renderTimeline();syncMedia(false);draw();updateButtons();queueSave();},refresh:()=>{renderAll();syncMedia(true);queueSave();},preview:(start,length)=>{pause();seek(start);previewEnd=Math.min(duration(project),start+length);playing=true;audioContext?.resume().catch(()=>{});lastTick=performance.now();syncMedia(true);draw();}};
 const studio=setupStudio({...panelApi,pause,selection:()=>[...selection],safe(value){if(value!==undefined){showSafe=value;draw();}return showSafe;},compare(value){compareColor=value;draw();},cover:saveCover,get:dbGet,put:dbPut,versions,saveVersion,replace:replaceProject,importBlob,proxy:saveProxy,clearProxies});const proButton=document.createElement('button');proButton.id='studio-tools';proButton.className='button subtle compact';proButton.innerHTML=`<span class="studio-icon">${icon('sliders')}</span>Ferramentas`;proButton.onclick=()=>studio.open();$('#projects').before(proButton);
 const refinements=enhancePanels(createPanels(panelApi),panelApi);
-const inspector=$('.inspector');
-const inspectorHome=document.createComment('Propriedades');
-inspector.before(inspectorHome);
-const inspectorDialog=$('#inspector-dialog');
-const inspectorToggle=$('#inspector-toggle');
-function placeInspector(){
- if(matchMedia('(max-width: 960px)').matches){
-  if(inspector.parentElement!==inspectorDialog)inspectorDialog.append(inspector);
- }else{
-  if(inspectorDialog.open)inspectorDialog.close();
-  inspectorHome.after(inspector);
- }
-}
-inspectorToggle.onclick=()=>{placeInspector();inspectorDialog.showModal();};
-$('#inspector-close').onclick=()=>inspectorDialog.close();
-inspectorDialog.addEventListener('close',()=>{if(inspectorToggle.getClientRects().length)inspectorToggle.focus({preventScroll:true});});
-placeInspector();
-matchMedia('(max-width: 960px)').addEventListener('change',placeInspector);
 setupWorkspacePanels($('.workspace'));
-setupMobileLibrary();
+const dismissEditingPanel = setupEditingPanels();
 setupPreviewFocus();
 setupClipIndex({
  project: () => project,

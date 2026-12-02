@@ -1,6 +1,7 @@
 const storageKey = 'wonderland-workspace-v1';
 const presets = { balanced: 0.39, preview: 0.28, timeline: 0.56 };
-const defaults = { layout: 'balanced', ratio: presets.balanced, library: 238, inspector: 260 };
+const compactPresets = { balanced: .44, preview: .34, timeline: .56 };
+const defaults = { layout: 'balanced', ratio: presets.balanced, compactLayout: 'balanced', compactRatio: .44, library: 238, inspector: 260 };
 const clamp = (value, min, max) => Math.round(Math.min(max, Math.max(min, value)));
 
 function readPreferences() {
@@ -8,10 +9,16 @@ function readPreferences() {
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey));
     if (!saved || typeof saved !== 'object') return result;
-    for (const key of ['ratio', 'library', 'inspector']) {
+    for (const key of ['ratio', 'compactRatio', 'library', 'inspector']) {
       if (Number.isFinite(saved[key]) && saved[key] > 0) result[key] = saved[key];
     }
     if (saved.layout === 'custom' || Object.hasOwn(presets, saved.layout)) result.layout = saved.layout;
+    if (saved.compactLayout === 'custom' || Object.hasOwn(compactPresets, saved.compactLayout)) {
+      result.compactLayout = saved.compactLayout;
+    } else if (Object.hasOwn(compactPresets, saved.layout)) {
+      result.compactLayout = saved.layout;
+      result.compactRatio = compactPresets[saved.layout];
+    }
   } catch {
     // The editor layout is usable when the browser blocks local storage.
   }
@@ -23,6 +30,14 @@ export function setupWorkspacePanels(workspace) {
   const threeColumns = matchMedia('(min-width: 961px)');
   const layout = workspace.querySelector('#workspace-layout');
   const custom = layout.querySelector('[value=custom]');
+  const toggle = workspace.querySelector('#workspace-layout-toggle');
+  const menu = workspace.querySelector('#workspace-layout-menu');
+  const options = [...menu.querySelectorAll('[data-workspace-layout]')];
+  const compactBudget = () => clamp(window.innerHeight * .55, 350, 510) + clamp(window.innerHeight * .43, 280, 360);
+  function showMenu(open) {
+    menu.hidden = !open;
+    toggle.setAttribute('aria-expanded', String(open));
+  }
   const preferences = readPreferences();
   const handles = [...workspace.querySelectorAll('[data-resize-panel]')];
   const previous = new Map();
@@ -34,11 +49,23 @@ export function setupWorkspacePanels(workspace) {
   }
 
   function render() {
-    const mode = preferences.layout === 'custom' && !desktop.matches ? 'balanced' : preferences.layout;
+    const mode = desktop.matches ? preferences.layout : preferences.compactLayout;
     workspace.dataset.layout = mode;
     custom.hidden = mode !== 'custom';
     layout.value = mode;
-    if (!desktop.matches) return;
+    if (!desktop.matches) {
+      const available = compactBudget();
+      const timeline = { min: 184, max: available - 234, value: clamp(available * preferences.compactRatio, 184, available - 234) };
+      panels = { timeline };
+      workspace.style.setProperty('--compact-preview-size', `${available - timeline.value}px`);
+      workspace.style.setProperty('--compact-timeline-size', `${timeline.value}px`);
+      updateHandle(handles.find(handle => handle.dataset.resizePanel === 'timeline'), timeline);
+      for (const button of options) button.setAttribute('aria-pressed', String(button.dataset.workspaceLayout === mode));
+      toggle.textContent = mode === 'custom' ? 'Personalizado' : options.find(button => button.dataset.workspaceLayout === mode).textContent;
+      toggle.setAttribute('aria-label', `Disposição da área de trabalho, ${toggle.textContent}`);
+      return;
+    }
+    showMenu(false);
 
     const { clientWidth: width, clientHeight: height } = workspace;
     const usableHeight = height - 12;
@@ -56,11 +83,15 @@ export function setupWorkspacePanels(workspace) {
       if (name === 'inspector' && !threeColumns.matches) continue;
       const { min, max, value } = panels[name];
       workspace.style.setProperty(`--${name}-size`, `${value}px`);
-      handle.setAttribute('aria-valuemin', min);
-      handle.setAttribute('aria-valuemax', max);
-      handle.setAttribute('aria-valuenow', value);
-      handle.setAttribute('aria-valuetext', `${value} pixels`);
+      updateHandle(handle, { min, max, value });
     }
+  }
+
+  function updateHandle(handle, { min, max, value }) {
+    handle.setAttribute('aria-valuemin', min);
+    handle.setAttribute('aria-valuemax', max);
+    handle.setAttribute('aria-valuenow', value);
+    handle.setAttribute('aria-valuetext', `${value} pixels`);
   }
 
   function setSize(name, requested) {
@@ -68,8 +99,13 @@ export function setupWorkspacePanels(workspace) {
     const next = clamp(requested, min, max);
     if (next === value) return;
     if (name === 'timeline') {
-      preferences.layout = 'custom';
-      preferences.ratio = next / (workspace.clientHeight - 12);
+      if (desktop.matches) {
+        preferences.layout = 'custom';
+        preferences.ratio = next / (workspace.clientHeight - 12);
+      } else {
+        preferences.compactLayout = 'custom';
+        preferences.compactRatio = next / compactBudget();
+      }
     } else {
       preferences[name] = next;
     }
@@ -78,8 +114,13 @@ export function setupWorkspacePanels(workspace) {
 
   function reset(name) {
     if (name === 'timeline') {
-      preferences.layout = defaults.layout;
-      preferences.ratio = defaults.ratio;
+      if (desktop.matches) {
+        preferences.layout = defaults.layout;
+        preferences.ratio = defaults.ratio;
+      } else {
+        preferences.compactLayout = defaults.compactLayout;
+        preferences.compactRatio = defaults.compactRatio;
+      }
     } else {
       preferences[name] = defaults[name];
     }
@@ -149,6 +190,27 @@ export function setupWorkspacePanels(workspace) {
     save();
   });
 
+  toggle.onclick = () => showMenu(menu.hidden);
+  menu.onclick = event => {
+    const option = event.target.closest('[data-workspace-layout]');
+    if (!option) return;
+    preferences.compactLayout = option.dataset.workspaceLayout;
+    preferences.compactRatio = compactPresets[preferences.compactLayout];
+    showMenu(false);
+    render();
+    save();
+    toggle.focus({ preventScroll: true });
+  };
+  document.addEventListener('pointerdown', event => {
+    if (!menu.hidden && !event.target.closest('.workspace-layout-picker')) showMenu(false);
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && !menu.hidden) {
+      showMenu(false);
+      toggle.focus({ preventScroll: true });
+    }
+  });
+  window.addEventListener('resize', render);
   new ResizeObserver(render).observe(workspace);
   render();
 }

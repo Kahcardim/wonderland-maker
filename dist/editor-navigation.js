@@ -71,44 +71,94 @@ export function setupPreviewFocus() {
   });
 }
 
-export function setupMobileLibrary() {
+export function setupEditingPanels() {
   const compact = matchMedia('(max-width: 820px)');
+  const tablet = matchMedia('(max-width: 960px)');
+  const workspace = document.querySelector('.workspace');
   const library = document.querySelector('#workspace-library');
-  const dialog = document.querySelector('#mobile-library-dialog');
-  const toggles = [...document.querySelectorAll('.rail [data-tab]')];
+  const inspector = document.querySelector('#workspace-inspector');
+  const inspectorDialog = document.querySelector('#inspector-dialog');
+  const adjustments = document.querySelector('#inspector-toggle');
+  const rail = workspace.querySelector('.rail');
+  const toggles = [...rail.querySelectorAll('[data-tab]')];
   const studio = document.querySelector('#studio-tools');
   const studioAnchor = document.createComment('Ferramentas avançadas');
+  const inspectorAnchor = document.createComment('Propriedades');
   studio.before(studioAnchor);
-  const anchor = document.createComment('Ferramentas da biblioteca');
-  const close = document.querySelector('#mobile-library-close');
-  library.before(anchor);
+  inspector.before(inspectorAnchor);
+  let activePanel;
   let opener;
 
+  function dismiss(restore = true) {
+    if (!activePanel) return;
+    delete activePanel.dataset.mobileOpen;
+    opener.setAttribute('aria-expanded', 'false');
+    if (restore) opener.focus({ preventScroll: true });
+    activePanel = undefined;
+    opener = undefined;
+  }
+
+  function openPanel(panel, button) {
+    const wasOpen = opener === button;
+    dismiss(false);
+    if (wasOpen) return;
+    activePanel = panel;
+    opener = button;
+    panel.dataset.mobileOpen = '';
+    button.setAttribute('aria-expanded', 'true');
+    panel.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    panel.querySelector('.panel-title h1, .panel-title h2').focus({ preventScroll: true });
+  }
+
   function place() {
-    for (const toggle of toggles) {
-      if (compact.matches) toggle.setAttribute('aria-haspopup', 'dialog');
-      else toggle.removeAttribute('aria-haspopup');
+    dismiss(false);
+    const docked = compact.matches;
+    studio.classList.toggle('rail-item', docked);
+    for (const toggle of [...toggles, adjustments]) {
+      if (docked) toggle.setAttribute('aria-expanded', 'false');
+      else toggle.removeAttribute('aria-expanded');
     }
-    studio.classList.toggle('rail-item', compact.matches);
-    if (compact.matches) {
-      dialog.append(library);
-      document.querySelector('#help-open').before(studio);
+    for (const toggle of toggles) toggle.setAttribute('aria-controls', library.id);
+    if (docked) rail.querySelector('#help-open').before(studio);
+    else studioAnchor.after(studio);
+
+    if (inspectorDialog.open) inspectorDialog.close();
+    if (tablet.matches && !docked) {
+      inspectorDialog.append(inspector);
+      adjustments.setAttribute('aria-haspopup', 'dialog');
+      adjustments.setAttribute('aria-controls', inspectorDialog.id);
     } else {
-      if (dialog.open) dialog.close();
-      anchor.after(library);
-      studioAnchor.after(studio);
+      inspectorAnchor.after(inspector);
+      adjustments.removeAttribute('aria-haspopup');
+      adjustments.setAttribute('aria-controls', inspector.id);
     }
   }
 
-  document.querySelector('.rail').addEventListener('click', event => {
+  rail.addEventListener('click', event => {
     const button = event.target.closest('[data-tab]');
-    if (!compact.matches || !button) return;
-    opener = button;
-    dialog.showModal();
-    close.focus({ preventScroll: true });
+    if (compact.matches && button) openPanel(library, button);
   });
-  close.onclick = () => dialog.close();
-  dialog.addEventListener('close', () => opener?.focus({ preventScroll: true }));
+  adjustments.onclick = () => {
+    if (compact.matches) openPanel(inspector, adjustments);
+    else inspectorDialog.showModal();
+  };
+  document.querySelector('#mobile-library-close').onclick = () => dismiss();
+  document.querySelector('#inspector-close').onclick = () => {
+    if (compact.matches) dismiss();
+    else inspectorDialog.close();
+  };
+  inspectorDialog.addEventListener('close', () => {
+    if (!compact.matches) adjustments.focus({ preventScroll: true });
+  });
+
+  document.addEventListener('pointerdown', event => {
+    if (activePanel && !activePanel.contains(event.target) && !event.target.closest('.rail, #inspector-toggle')) dismiss(false);
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && activePanel && !document.querySelector('dialog[open]')) dismiss();
+  });
   compact.addEventListener('change', place);
+  tablet.addEventListener('change', place);
   place();
+  return dismiss;
 }

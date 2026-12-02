@@ -16,7 +16,7 @@ Use **Ampliar prévia** para revisar o vídeo ocupando a janela. **Buscar clipes
 
 ## Uso no celular
 
-As ferramentas ficam na barra lateral e abrem seu próprio painel. A linha do tempo vem logo abaixo da prévia, com as faixas de vídeo e legendas e o zoom inicialmente ajustado à duração da edição. Na linha do tempo, deslize para navegar e toque para selecionar. Em **Ajustes**, informe início e duração sem arrastar. Ative **Arrastar clipes** para mover ou aparar diretamente pelo toque. O controle **Posição da prévia** também aceita as setas do teclado.
+As ferramentas abrem no painel lateral, dentro do editor. Ao inserir mídia, título ou legenda, aplicar um estilo ou escolher um layout, o painel recolhe. Arraste a barra entre a prévia e a linha do tempo para redistribuir a altura. A disposição fica salva neste navegador. A linha do tempo vem logo abaixo da prévia, com as faixas de vídeo e legendas e o zoom inicialmente ajustado à duração da edição. Na linha do tempo, deslize para navegar e toque para selecionar. Em **Ajustes**, informe início e duração sem arrastar. Ative **Arrastar clipes** para mover ou aparar diretamente pelo toque. O controle **Posição da prévia** também aceita as setas do teclado.
 
 O editor usa o navegador para processar os vídeos. A disponibilidade de importação, exportação e legendas depende dos codecs, APIs e memória do dispositivo. Para experimentar em outro dispositivo, abra a instalação HTTPS.
 
