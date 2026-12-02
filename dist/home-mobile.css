@@ -3,6 +3,8 @@
   outline-offset: 3px;
 }
 
+footer > span { color: #9998a9; }
+
 @media (max-width: 680px), (pointer: coarse) {
   .sidebar a, .topline a, .hero-actions a, .quick-start a,
   .filters button, .use-link, .preview-button, #template-preview button,

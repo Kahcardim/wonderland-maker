@@ -73,7 +73,7 @@ try {
       await chooseClip.selectOption(await clip.getAttribute('data-clip'));
       assert.equal(await clip.getAttribute('aria-pressed'), 'true');
 
-      const toggle = page.getByRole('button', { name: 'Abrir propriedades' });
+      const toggle = page.getByRole('button', { name: 'Ajustes de propriedades' });
       if (touch) {
         await press(toggle);
         const inspector = page.getByRole('dialog', { name: 'Propriedades' });
@@ -84,7 +84,20 @@ try {
         await press(dragMode);
         assert.equal(await dragMode.getAttribute('aria-pressed'), 'true');
         assert.equal(await clip.evaluate(el => getComputedStyle(el).touchAction), 'none');
-        await press(dragMode);
+        if (width === 390 && !useWebKit) {
+          const client = await context.newCDPSession(page);
+          await clip.scrollIntoViewIfNeeded();
+          const box = await clip.boundingBox();
+          const x = Math.round(box.x + box.width / 2);
+          const y = Math.round(box.y + box.height / 2);
+          const clipPosition = await clip.evaluate(el => el.style.left);
+          await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+          await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x - 25, y }] });
+          await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+          assert.notEqual(await clip.evaluate(el => el.style.left), clipPosition);
+          await client.detach();
+        }
+        await dragMode.press('Space');
         assert.equal(await clip.evaluate(el => getComputedStyle(el).touchAction), 'auto');
       } else {
         assert.ok(await page.getByLabel('Duração (s)').isVisible());
