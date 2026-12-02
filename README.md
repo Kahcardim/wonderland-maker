@@ -10,9 +10,13 @@ No desktop, arraste o divisor horizontal para redistribuir a altura entre a pré
 
 No menu de disposição, escolha **Equilibrado**, **Prévia maior** ou **Linha do tempo maior**. O menu também funciona em telas compactas, onde os painéis ficam empilhados. O navegador guarda a disposição e os ajustes de largura para os próximos projetos.
 
+## Revisão e navegação da edição
+
+Use **Ampliar prévia** para revisar o vídeo ocupando a janela. **Buscar clipes** localiza cenas, textos e legendas por conteúdo ou por faixa e leva o cursor ao item escolhido. **Ver tudo** enquadra a edição inteira, incluindo projetos longos. Ao aumentar ou reduzir o zoom, o editor mantém o cursor visível. Com a linha do tempo em foco, as setas para cima e para baixo pulam entre cortes. Ctrl+B (Cmd+B no Mac) e S dividem o clipe selecionado no cursor.
+
 ## Uso no celular
 
-Projetos, desfazer/refazer, exportação e as ferramentas de edição estão disponíveis em telas compactas. Na linha do tempo, deslize para navegar e toque para selecionar. Em **Ajustes**, informe início e duração sem arrastar. Ative **Arrastar clipes** para mover ou aparar diretamente pelo toque. O controle **Posição da prévia** também aceita as setas do teclado.
+As ferramentas ficam na barra lateral e abrem seu próprio painel. A linha do tempo vem logo abaixo da prévia, com as faixas de vídeo e legendas e o zoom inicialmente ajustado à duração da edição. Na linha do tempo, deslize para navegar e toque para selecionar. Em **Ajustes**, informe início e duração sem arrastar. Ative **Arrastar clipes** para mover ou aparar diretamente pelo toque. O controle **Posição da prévia** também aceita as setas do teclado.
 
 O editor usa o navegador para processar os vídeos. A disponibilidade de importação, exportação e legendas depende dos codecs, APIs e memória do dispositivo. Para experimentar em outro dispositivo, abra a instalação HTTPS.
 

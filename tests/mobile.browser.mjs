@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { chromium, devices, webkit } from 'playwright';
+import { buildTemplate } from '../dist/templates.js';
 
 const server = spawn(process.execPath, ['scripts/serve.mjs'], {
   env: { ...process.env, HOST: '127.0.0.1', PORT: '0' },
@@ -58,9 +59,56 @@ try {
       await workspaceLayout.selectOption('balanced');
       assert.ok(await checkNoOverflow());
 
+      const focusButton = page.getByRole('button', { name: 'Ampliar prévia' });
+      const normalStage = (await page.locator('#stage').boundingBox()).height;
+      await press(focusButton);
+      const focusDialog = page.getByRole('dialog', { name: 'Prévia ampliada' });
+      await focusDialog.getByRole('button', { name: 'Reproduzir' }).waitFor();
+      assert.ok((await page.locator('#stage').boundingBox()).height > normalStage);
+      await press(focusDialog.getByRole('button', { name: 'Voltar à edição' }));
+      await focusDialog.waitFor({ state: 'hidden' });
+      await focusButton.waitFor();
+
+      await press(page.getByRole('button', { name: 'Buscar clipes' }));
+      const index = page.getByRole('dialog', { name: 'Clipes da linha do tempo' });
+      await index.getByLabel('Filtrar por faixa').selectOption('c1');
+      const search = index.getByRole('searchbox', { name: 'Buscar por nome ou texto' });
+      await search.fill('cenario');
+      const match = index.getByRole('button', { name: /cenário da sua próxima/iu });
+      await match.waitFor();
+      await press(match);
+      await index.waitFor({ state: 'hidden' });
+      assert.equal(await page.locator('.clip.caption').first().getAttribute('aria-pressed'), 'true');
+
+      const timelineScroller = page.locator('#timeline-scroll');
+      const excessX = () => timelineScroller.evaluate(el => el.scrollWidth - el.clientWidth);
+      await press(page.getByRole('button', { name: 'Aumentar zoom' }));
+      if (touch) assert.ok(await excessX() > 10);
+      await press(page.locator('#zoom-fit'));
+      assert.ok(await excessX() <= 2, 'Enquadrar mostra o projeto inteiro');
+
       const timelineHandle = page.getByRole('separator', { name: 'Altura da linha do tempo' });
       if (touch) {
         assert.ok(await timelineHandle.isHidden());
+        const rail = page.locator('.rail');
+        const railBox = await rail.boundingBox();
+        const viewerBox = await viewer.boundingBox();
+        const timelineBox = await timeline.boundingBox();
+        assert.ok(railBox.x + railBox.width <= viewerBox.x + 1);
+        assert.ok(Math.abs(railBox.y - viewerBox.y) < 2);
+        assert.ok(Math.abs(viewerBox.y + viewerBox.height - timelineBox.y) < 2);
+        assert.ok(await rail.evaluate(el => el.scrollWidth - el.clientWidth <= 1));
+        const tracks = page.locator('#timeline-scroll .lane');
+        assert.equal(await tracks.count(), 5);
+        const labels = page.locator('#track-labels');
+        await labels.getByText('Legendas', { exact: true }).waitFor();
+        await labels.getByText('Vídeo principal', { exact: true }).waitFor();
+        await press(rail.getByRole('button', { name: 'Legendas', exact: true }));
+        const captionDrawer = page.getByRole('dialog', { name: 'Studio de legendas' });
+        await captionDrawer.getByRole('button', { name: 'Adicionar legenda' }).waitFor();
+        await captionDrawer.getByRole('button', { name: 'Gerar legendas do vídeo' }).waitFor();
+        await press(captionDrawer.getByRole('button', { name: 'Fechar painel de ferramentas' }));
+        await captionDrawer.waitFor({ state: 'hidden' });
       } else {
         const value = handle => handle.getAttribute('aria-valuenow').then(Number);
         const before = await value(timelineHandle);
@@ -160,8 +208,30 @@ try {
       await exportDialog.getByLabel('Formato').waitFor();
       assert.equal(await exportDialog.getByLabel('Formato').inputValue(), 'mp4');
       await press(exportDialog.getByRole('button', { name: 'Fechar' }));
+      if (width === 390) {
+        const captionTab = page.locator('.rail').getByRole('button', { name: 'Legendas', exact: true });
+        const beforeCaptions = await page.locator('.clip.caption').count();
+        await press(captionTab);
+        const drawer = page.getByRole('dialog', { name: 'Studio de legendas' });
+        await press(drawer.getByRole('button', { name: 'Adicionar legenda' }));
+        await press(drawer.getByRole('button', { name: 'Fechar painel de ferramentas' }));
+        assert.equal(await page.locator('.clip.caption').count(), beforeCaptions + 1);
+        assert.equal(await page.locator('.clip.caption[aria-pressed=true]').count(), 1);
+
+        const longEdit = buildTemplate('casa');
+        longEdit.clips.filter(clip => clip.type === 'image').at(-1).duration = 120;
+        await page.locator('#project-input').setInputFiles({
+          name: 'projeto-longo.alice',
+          mimeType: 'application/json',
+          buffer: Buffer.from(JSON.stringify(longEdit))
+        });
+        await page.waitForFunction(() => Number(document.querySelector('#timeline-position').max) > 120);
+        await press(page.locator('#zoom-fit'));
+        assert.ok(await excessX() <= 2, 'Projeto longo cabe em Ver tudo');
+        assert.ok(await page.locator('#ruler-scale .ruler-mark').count() < 25);
+      }
       assert.deepEqual(errors, []);
-      console.log(`${useWebKit ? 'WebKit' : 'Chromium'} ${width}px · galeria, prévia, projetos, clipes, propriedades e exportação`);
+      console.log(`${useWebKit ? 'WebKit' : 'Chromium'} ${width}px · galeria, painéis, busca, zoom, legendas e exportação`);
     } finally {
       await context.close();
     }
