@@ -268,7 +268,7 @@ try {
         assert.ok(await page.locator('#ruler-scale .ruler-mark').count() < 25);
 
         await page.goto(origin + '/editor.html?template=festa-tour');
-        await page.waitForFunction(() => document.querySelector('#project-name').value === 'Tour do espaço');
+        await page.waitForFunction(() => !location.search && document.querySelector('#project-name').value === 'Tour do espaço');
         const takes = page.locator('#lanes [data-track="v1"] .clip');
         const firstTake = takes.first();
         await firstTake.waitFor();
@@ -309,6 +309,39 @@ try {
         await page.getByRole('button', { name: 'Dividir clipe' }).tap();
         assert.equal(await takes.count(), beforeSplit + 1);
         assert.equal(await page.locator('#lanes [data-track="v1"] .clip[aria-pressed=true]').count(), 1);
+
+        await page.goto(origin + '/editor.html?template=festa-tour');
+        await page.waitForFunction(() => !location.search && document.querySelector('#project-name').value === 'Tour do espaço');
+        const replacementTake = page.locator('#lanes [data-track="v1"] .clip').first();
+        const takeId = await replacementTake.getAttribute('data-clip');
+        const takeWidth = await replacementTake.evaluate(el => el.style.width);
+        await page.locator('#preview').tap();
+        const replaceButton = page.getByRole('button', {name:'Trocar mídia', exact:true});
+        await replaceButton.tap();
+        const replacementPanel = page.locator('#replace-media-section');
+        await replacementPanel.getByRole('button', {name:'Escolher do dispositivo'}).waitFor();
+        assert.equal(await replacementTake.getAttribute('aria-pressed'), 'true');
+        async function chooseFromDevice(path) {
+          const dialog = page.waitForEvent('filechooser');
+          await replacementPanel.getByRole('button', {name:'Escolher do dispositivo'}).tap();
+          await (await dialog).setFiles(path);
+        }
+        await chooseFromDevice('dist/assets/demo-poster.jpg');
+        await page.waitForFunction(() => document.querySelector('#lanes [data-track="v1"] .clip').textContent.includes('demo-poster.jpg'));
+        assert.equal(await replacementTake.getAttribute('data-clip'), takeId);
+        assert.equal(await replacementTake.evaluate(el => el.style.width), takeWidth);
+        assert.equal(await takes.count(), 5);
+        await replacementPanel.waitFor({state:'hidden'});
+        if (!useWebKit) {
+          await replaceButton.tap();
+          await chooseFromDevice('dist/assets/demo-film.mp4');
+          await page.waitForFunction(() => document.querySelector('#lanes [data-track="v1"] .clip').matches('.video'));
+          assert.equal(await replacementTake.getAttribute('data-clip'), takeId);
+          assert.equal(await replacementTake.evaluate(el => el.style.width), takeWidth);
+        }
+        await page.getByRole('button', {name:'Desfazer', exact:true}).tap();
+        const expected = useWebKit ? 'Salão' : 'demo-poster.jpg';
+        assert.match(await replacementTake.innerText(), new RegExp(expected, 'u'));
       }
       assert.deepEqual(errors, []);
       console.log(`${useWebKit ? 'WebKit' : 'Chromium'} ${width}px · galeria, painéis, busca, zoom, legendas e exportação`);

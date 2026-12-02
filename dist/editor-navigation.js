@@ -80,6 +80,7 @@ export function setupEditingPanels() {
   const inspectorDialog = document.querySelector('#inspector-dialog');
   const adjustments = document.querySelector('#inspector-toggle');
   const editTake = document.querySelector('#edit-take');
+  const replaceTake = document.querySelector('#replace-take');
   const rail = workspace.querySelector('.rail');
   const toggles = [...rail.querySelectorAll('[data-tab]')];
   const studio = document.querySelector('#studio-tools');
@@ -115,7 +116,7 @@ export function setupEditingPanels() {
     dismiss(false);
     const docked = compact.matches;
     studio.classList.toggle('rail-item', docked);
-    for (const toggle of [...toggles, adjustments, editTake]) {
+    for (const toggle of [...toggles, adjustments, editTake, replaceTake]) {
       if (docked) toggle.setAttribute('aria-expanded', 'false');
       else toggle.removeAttribute('aria-expanded');
     }
@@ -128,10 +129,14 @@ export function setupEditingPanels() {
       inspectorDialog.append(inspector);
       adjustments.setAttribute('aria-haspopup', 'dialog');
       adjustments.setAttribute('aria-controls', inspectorDialog.id);
+      replaceTake.setAttribute('aria-controls', inspectorDialog.id);
+      replaceTake.setAttribute('aria-haspopup', 'dialog');
     } else {
       inspectorAnchor.after(inspector);
       adjustments.removeAttribute('aria-haspopup');
       adjustments.setAttribute('aria-controls', inspector.id);
+      replaceTake.setAttribute('aria-controls', inspector.id);
+      replaceTake.removeAttribute('aria-haspopup');
     }
   }
 
@@ -144,6 +149,14 @@ export function setupEditingPanels() {
     else inspectorDialog.showModal();
   };
   editTake.onclick = () => { if (compact.matches) openPanel(inspector, editTake); };
+  replaceTake.onclick = () => {
+    if (compact.matches) openPanel(inspector, replaceTake);
+    else if (tablet.matches && !inspectorDialog.open) inspectorDialog.showModal();
+    if (compact.matches && activePanel !== inspector) return;
+    const section = inspector.querySelector('#replace-media-section');
+    section?.scrollIntoView({ block: 'nearest' });
+    section?.querySelector('h3').focus({ preventScroll: true });
+  };
   document.querySelector('#mobile-library-close').onclick = () => dismiss();
   document.querySelector('#inspector-close').onclick = () => {
     if (compact.matches) dismiss();
@@ -154,7 +167,7 @@ export function setupEditingPanels() {
   });
 
   document.addEventListener('pointerdown', event => {
-    if (activePanel && !activePanel.contains(event.target) && !event.target.closest('.rail, #inspector-toggle, #edit-take')) dismiss(false);
+    if (activePanel && !activePanel.contains(event.target) && !event.target.closest('.rail, #inspector-toggle, #edit-take, #replace-take')) dismiss(false);
   });
   document.addEventListener('keydown', event => {
     if (event.key === 'Escape' && activePanel && !document.querySelector('dialog[open]')) dismiss();

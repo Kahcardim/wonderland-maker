@@ -1,4 +1,4 @@
-import {setupClipIndex, setupPreviewFocus, setupEditingPanels} from './editor-navigation.js?v=3';
+import {setupClipIndex, setupPreviewFocus, setupEditingPanels} from './editor-navigation.js?v=4';
 import {setupWorkspacePanels} from './workspace-panels.js?v=2';
 import {LAYOUTS,applyLayout} from './layouts.js?v=0.5.2';
 import {setupStudio} from './studio-pro.js?v=0.5.2';
@@ -11,7 +11,7 @@ import {TRACKS,uid,clamp,duration,activeClips,blankProject,makeClip,splitClip,pr
 import {exportProject} from './exporter.js?v=0.5.2';
 import {CAPTION_STYLES,makeCaption,estimateWords,trimCaptionWords,captionsOverlap} from './captions.js?v=0.5.2';
 import {TRANSITIONS,previousVisual,transitionFor,setTransition,clipGainAt} from './transitions.js?v=0.5.2';
-import {enhancePanels} from './panels-v3.js?v=mobile-panels1';
+import {enhancePanels} from './panels-v3.js?v=replace-take1';
 import {FONT_FAMILIES,ensureFonts} from './typography.js?v=0.5.2';
 import {createPanels} from './panels.js?v=mobile-panels1';
 
@@ -50,7 +50,7 @@ function checkpoint(){history.push(snapshot());if(history.length>60)history.shif
 function restore(p){pause();project=structuredClone(p);selected=null;selection.clear();time=clamp(time,0,duration(project));clearClipMedia();renderAll();queueSave();}
 function undo(){if(!history.length||exporting)return;future.push(snapshot());restore(history.pop());}
 function redo(){if(!future.length||exporting)return;history.push(snapshot());restore(future.pop());}
-function updateButtons(){$('#edit-take').hidden=!selected;for(const id of ['split','duplicate','delete'])$('#'+id).disabled=!selected||exporting;$('#undo').disabled=!history.length||exporting;$('#redo').disabled=!future.length||exporting;$('#export-open').disabled=importing||exporting||!project.clips.length;}
+function updateButtons(){$('#edit-take').hidden=!selected;$('#replace-take').hidden=!isVisual(project.clips.find(c=>c.id===selected));$('#replace-take').disabled=importing||exporting;for(const id of ['split','duplicate','delete'])$('#'+id).disabled=!selected||exporting;$('#undo').disabled=!history.length||exporting;$('#redo').disabled=!future.length||exporting;$('#export-open').disabled=importing||exporting||!project.clips.length;}
 function clearClipMedia(){for(const chain of previewAudio.values()){chain.source?.disconnect();chain.input.disconnect();chain.gain.disconnect();}previewAudio.clear();for(const media of clipMedia.values()){media.pause();media.removeAttribute('src');media.load();}clipMedia.clear();}
 function releaseAssets(){clearClipMedia();for(const a of assets.values()){if(a.url)URL.revokeObjectURL(a.url);if(a.proxyURL)URL.revokeObjectURL(a.proxyURL);}assets.clear();}
 async function dbDelete(store,key){return new Promise((resolve,reject)=>{const t=db.transaction(store,'readwrite');t.objectStore(store).delete(key);t.oncomplete=resolve;t.onerror=()=>reject(t.error);});}
@@ -75,13 +75,96 @@ async function readPeaks(blob,length){
  }catch{return null;}finally{input.dispose();}
 }
 async function hydrate(meta,blob){const url=URL.createObjectURL(blob);const a={...meta,blob,url};const proxy=await dbGet('media','proxy:'+meta.id);if(proxy?.blob)a.proxyURL=URL.createObjectURL(proxy.blob);assets.set(a.id,a);if(a.type==='image'){const image=new Image();image.src=url;await image.decode();a.image=image;a.thumb=url;}else if(a.type==='video'){const input=new Input({formats:ALL_FORMATS,source:new BlobSource(blob)});try{const video=await input.getPrimaryVideoTrack();if(video&&await video.canDecode()){const result=await new CanvasSink(video,{width:240}).getCanvas(.05);if(result)a.thumb=result.canvas.toDataURL('image/jpeg',.7);}}catch{}finally{input.dispose();}}if(a.type==='audio')a.peaks=await readPeaks(blob,a.duration);return a;}
+const isVisual = clip => clip?.type === 'image' || clip?.type === 'video';
+function fileMediaType(file) {
+ if (file.type.startsWith('image/')) return 'image';
+ if (file.type.startsWith('audio/') || /\.(mp3|wav|m4a|aac|ogg|flac)$/i.test(file.name)) return 'audio';
+ return 'video';
+}
+async function inspectMedia(file, type) {
+ if (file.size > 2e9) throw Error('Use um arquivo de até 2 GB.');
+ if (type === 'image') return 5;
+ const input = new Input({formats:ALL_FORMATS, source:new BlobSource(file)});
+ try {
+  const track = type === 'video' ? await input.getPrimaryVideoTrack() : await input.getPrimaryAudioTrack();
+  if (!track || !await track.canDecode()) throw Error('Formato ou codec incompatível com este navegador.');
+  const length = await input.computeDuration();
+  if (!Number.isFinite(length) || length <= 0) throw Error('Duração inválida.');
+  return length;
+ } finally { input.dispose(); }
+}
+
+function replacementTiming(clip, asset) {
+ if (asset.type !== 'video' || asset.duration >= clip.duration * integratedSpeed(clip)) return {};
+ const speed = asset.duration / clip.duration;
+ if (speed < .25) throw Error('O vídeo é curto demais para este take. Escolha outro vídeo ou reduza a duração do take.');
+ return { speed: Math.min(speed, 4), speedCurve: undefined };
+}
+
+function replaceVisual(clip, asset) {
+ if (!isVisual(clip) || !isVisual(asset) || clip.assetId === asset.id) return;
+ const timing = replacementTiming(clip, asset);
+ checkpoint();
+ if (!project.assets.some(meta => meta.id === asset.id)) project.assets.push(metadata(asset));
+ Object.assign(clip, timing, { assetId: asset.id, type: asset.type, name: asset.name, offset: 0 });
+ project.demo = false;
+ const at = time >= clip.start && time < clip.start + clip.duration ? time : clip.start;
+ pause();
+ clearClipMedia();
+ seek(at);
+ renderAll();
+ queueSave();
+ dismissEditingPanel();
+ toast(timing.speed ? 'Mídia trocada. A velocidade foi ajustada à duração do take.' : 'Mídia trocada. A duração do take foi preservada.');
+}
+
+const replacementInput = $('#replace-file-input');
+let pendingReplacement;
+function chooseReplacement(clip) {
+ pendingReplacement = { project, clip, original: clip.assetId };
+ replacementInput.click();
+}
+replacementInput.onchange = async () => {
+ const target = pendingReplacement;
+ pendingReplacement = undefined;
+ const file = replacementInput.files[0];
+ replacementInput.value = '';
+ if (!file || !target || importing || exporting) return;
+ if (project.assets.length >= 200) { toast('Limite de 200 mídias por projeto.', true); return; }
+ const type = fileMediaType(file);
+ if (type === 'audio') { toast('Escolha uma foto ou um vídeo.', true); return; }
+ importing = true;
+ updateButtons();
+ let unattached;
+ try {
+  const length = await inspectMedia(file, type);
+  replacementTiming(target.clip, { type, duration: length });
+  unattached = uid();
+  const asset = await hydrate({id:unattached,name:file.name,type,duration:length,size:file.size,mime:file.type}, file);
+  if (project !== target.project || !project.clips.includes(target.clip) || target.clip.assetId !== target.original || selected !== target.clip.id) {
+   throw Error('O take mudou durante a importação. Selecione-o e tente novamente.');
+  }
+  replaceVisual(target.clip, asset);
+  unattached = undefined;
+  await storeAsset(asset);
+  queueSave();
+ } catch (error) {
+  const asset = assets.get(unattached);
+  if (asset?.url) URL.revokeObjectURL(asset.url);
+  if (unattached) assets.delete(unattached);
+  toast(error.message, true);
+ } finally {
+  importing = false;
+  updateButtons();
+ }
+};
 async function importFiles(files){if(exporting||importing)return;pause();importing=true;updateButtons();let added=0,relinked=0,undoSaved=false;try{for(const file of files){if(file.size>2e9){toast(`“${file.name}” ultrapassa 2 GB. Use uma versão menor nesta primeira versão.`,true);continue;}const missing=project.assets.find(a=>!assets.has(a.id)&&a.name===file.name&&a.size===file.size);if(missing){try{const a=await hydrate(missing,file);await storeAsset(a);relinked++;}catch{toast(`Não foi possível reconectar “${file.name}”.`,true);}continue;}
   if(project.assets.length>=200){toast('Limite de 200 mídias por projeto nesta versão.',true);break;}
   $('#preview-status').textContent=`Importando ${file.name}…`;
-  const type=file.type.startsWith('image/')?'image':file.type.startsWith('audio/')||/\.(mp3|wav|m4a|aac|ogg|flac)$/i.test(file.name)?'audio':'video';let input;
-  try{let length=5;if(type!=='image'){input=new Input({formats:ALL_FORMATS,source:new BlobSource(file)});const vt=await input.getPrimaryVideoTrack(),at=await input.getPrimaryAudioTrack();const track=type==='video'?vt:at;if(!track||!await track.canDecode())throw Error('Formato ou codec incompatível com este navegador.');length=await input.computeDuration();if(!Number.isFinite(length)||length<=0)throw Error('Duração inválida.');}
+  const type=fileMediaType(file);
+  try{const length=await inspectMedia(file,type);
    if(!undoSaved){checkpoint();undoSaved=true;}const a=await hydrate({id:uid(),name:file.name,type,duration:length,size:file.size,mime:file.type},file);project.assets.push(metadata(a));await storeAsset(a);added++;
-  }catch(e){toast(`${file.name}: ${e.message}`,true);}finally{input?.dispose();}
+  }catch(e){toast(`${file.name}: ${e.message}`,true);}
  }}finally{importing=false;$('#media-input').value='';renderAll();queueSave();if(added||relinked)toast(`${added?`${added} mídia(s) importada(s)`:''}${added&&relinked?' · ':''}${relinked?`${relinked} reconectada(s)`:''}.`);}}
 function addAsset(id,track,start=time){if(project.clips.length>=500){toast('Limite de 500 clipes por projeto.',true);return;}const a=assets.get(id);if(!a){$('#media-input').click();toast('Selecione o arquivo original para reconectar esta mídia.');return;}checkpoint();const target=track||(a.type==='audio'?'a1':'v1');const c=makeClip(a,target,Math.round(start*30)/30);project.clips.push(c);project.demo=false;selected=c.id;renderAll();queueSave();dismissEditingPanel();}
 function addText(kind){if(project.clips.length>=500){toast('Limite de 500 clipes por projeto.',true);return;}checkpoint();const presets={title:{text:'Seu próximo\ngrande filme.',fontSize:11,weight:700,y:50},subtitle:{text:'Cada detalhe conta uma história.',fontSize:5,weight:500,y:80},label:{text:'UM NOVO CAPÍTULO',fontSize:3,weight:700,y:25}};const c={...makeClip({id:null,name:'Título',type:'text'},'t1',time),duration:5,...presets[kind],color:'#ffffff',align:'center',fontFamily:'Arial',animation:'fade-up'};c.name=c.text.replace(/\n/g,' ');project.clips.push(c);project.demo=false;selected=c.id;renderAll();queueSave();dismissEditingPanel();}
@@ -398,7 +481,7 @@ async function openEntry(){
  }catch(e){toast(e.message||'Não foi possível abrir esta edição.',true);}
 }
 async function init(){await ensureFonts();try{db=await openDB();const saved=await dbGet('projects','current');if(saved){project=validateProject(saved);for(const meta of project.assets){const a=await dbGet('media',meta.id);if(a?.blob)try{await hydrate(meta,a.blob);}catch{}}resizePreview();renderAll();}else if(!new URLSearchParams(location.search).has('template'))await loadDemo();await openEntry();}catch{storageOkay=false;toast('O salvamento local está indisponível. Baixe o projeto para guardar sua edição.',true);renderAll();}finally{booting=false;syncMedia(true);queueSave();history=[];future=[];updateButtons();window.dispatchEvent(new Event('alice-ready'));requestAnimationFrame(tick);}}
-const panelApi={closePanel:()=>dismissEditingPanel(),assets:()=>[...assets.values()],importMedia:()=>$('#media-input').click(),project:()=>project,selected:()=>selected,time:()=>time,checkpoint,select,seek,notify:toast,icon,download,clearMedia:clearClipMedia,redraw:()=>{renderTimeline();syncMedia(false);draw();updateButtons();queueSave();},refresh:()=>{renderAll();syncMedia(true);queueSave();},preview:(start,length)=>{pause();seek(start);previewEnd=Math.min(duration(project),start+length);playing=true;audioContext?.resume().catch(()=>{});lastTick=performance.now();syncMedia(true);draw();}};
+const panelApi={replaceVisual,chooseReplacement,closePanel:()=>dismissEditingPanel(),assets:()=>[...assets.values()],importMedia:()=>$('#media-input').click(),project:()=>project,selected:()=>selected,time:()=>time,checkpoint,select,seek,notify:toast,icon,download,clearMedia:clearClipMedia,redraw:()=>{renderTimeline();syncMedia(false);draw();updateButtons();queueSave();},refresh:()=>{renderAll();syncMedia(true);queueSave();},preview:(start,length)=>{pause();seek(start);previewEnd=Math.min(duration(project),start+length);playing=true;audioContext?.resume().catch(()=>{});lastTick=performance.now();syncMedia(true);draw();}};
 const studio=setupStudio({...panelApi,pause,selection:()=>[...selection],safe(value){if(value!==undefined){showSafe=value;draw();}return showSafe;},compare(value){compareColor=value;draw();},cover:saveCover,get:dbGet,put:dbPut,versions,saveVersion,replace:replaceProject,importBlob,proxy:saveProxy,clearProxies});const proButton=document.createElement('button');proButton.id='studio-tools';proButton.className='button subtle compact';proButton.innerHTML=`<span class="studio-icon">${icon('sliders')}</span>Ferramentas`;proButton.onclick=()=>studio.open();$('#projects').before(proButton);
 const refinements=enhancePanels(createPanels(panelApi),panelApi);
 setupWorkspacePanels($('.workspace'));
@@ -426,6 +509,28 @@ async function saveProxy(id,blob){await dbPut('media','proxy:'+id,{blob});const 
 async function clearProxies(){for(const meta of project.assets){await dbDelete('media','proxy:'+meta.id);const a=assets.get(meta.id);if(a?.proxyURL){URL.revokeObjectURL(a.proxyURL);delete a.proxyURL;}}clearClipMedia();syncMedia(true);draw();}
 function selectionBounds(original){const c=animateClip(original,time),w=canvas.width,h=canvas.height,a=assets.get(c.assetId);let width=w*.65,height=Math.min(w,h)*(c.fontSize||8)/100*(c.text?.split('\n').length||1)*1.3;if(['image','video'].includes(c.type)){const src=c.type==='image'?a?.image:mediaFor(c),sw=src?.naturalWidth||src?.videoWidth||w,sh=src?.naturalHeight||src?.videoHeight||h,fit=c.fit==='cover'?Math.max(w/sw,h/sh):Math.min(w/sw,h/sh);width=sw*fit;height=sh*fit;}width*=c.scale/100;height*=c.scale/100;return {x:c.x/100*w-width/2,y:c.y/100*h-height/2,width,height,c};}
 function drawGuides(){const w=canvas.width,h=canvas.height;ctx.save();ctx.filter='none';ctx.globalAlpha=1;ctx.lineWidth=2;if(showSafe){ctx.strokeStyle='#ffffff88';ctx.setLineDash([8,6]);ctx.strokeRect(w*.08,h*.12,w*.84,h*.72);ctx.setLineDash([]);}const c=project.clips.find(c=>c.id===selected&&c.type!=='audio'&&time>=c.start&&time<c.start+c.duration);if(c){const b=selectionBounds(c);ctx.strokeStyle='#d4b3ff';ctx.strokeRect(b.x,b.y,b.width,b.height);ctx.fillStyle='#e5ff70';ctx.fillRect(b.x+b.width-5,b.y+b.height-5,10,10);}ctx.restore();}
-canvas.addEventListener('pointerdown',e=>{if(e.button!==0||!e.isPrimary||exporting||(e.pointerType!=='mouse'&&!touchEditing))return;pause();const rect=canvas.getBoundingClientRect(),point={x:(e.clientX-rect.left)*canvas.width/rect.width,y:(e.clientY-rect.top)*canvas.height/rect.height},active=activeClips(project,time).filter(c=>c.type!=='audio').reverse(),current=active.find(c=>c.id===selected);let chosen=current&&selectionBounds(current);const corner=chosen&&Math.hypot(point.x-chosen.x-chosen.width,point.y-chosen.y-chosen.height)<18;if(!corner){const c=active.find(c=>{const b=selectionBounds(c);return point.x>=b.x&&point.x<=b.x+b.width&&point.y>=b.y&&point.y<=b.y+b.height;});if(!c){select(null);draw();return;}select(c.id,e.shiftKey);if(e.shiftKey){draw();return;}chosen=selectionBounds(c);}const c=project.clips.find(c=>c.id===selected),before=structuredClone(c),cx=point.x,cy=point.y;let changed=false;canvas.setPointerCapture(e.pointerId);const move=ev=>{const x=(ev.clientX-rect.left)*canvas.width/rect.width,y=(ev.clientY-rect.top)*canvas.height/rect.height;if(!changed&&Math.hypot(x-cx,y-cy)<2)return;if(!changed){checkpoint();changed=true;}if(corner){const factor=Math.max(.05,Math.hypot(x-(chosen.x+chosen.width/2),y-(chosen.y+chosen.height/2))/Math.hypot(chosen.width/2,chosen.height/2));c.scale=clamp(before.scale*factor,1,500);if(before.keyframes)c.keyframes=before.keyframes.map(k=>({...k,scale:clamp(k.scale*factor,1,500)}));}else{const dx=(x-cx)/canvas.width*100,dy=(y-cy)/canvas.height*100;c.x=clamp(before.x+dx,-100,200);c.y=clamp(before.y+dy,-100,200);if(before.keyframes)c.keyframes=before.keyframes.map(k=>({...k,x:clamp(k.x+dx,-100,200),y:clamp(k.y+dy,-100,200)}));}draw();};const up=()=>{canvas.removeEventListener('pointermove',move);canvas.removeEventListener('pointerup',up);canvas.removeEventListener('pointercancel',up);if(changed){renderInspector();queueSave();}};canvas.addEventListener('pointermove',move);canvas.addEventListener('pointerup',up,{once:true});canvas.addEventListener('pointercancel',up,{once:true});draw();});
+let previewPointerType = '';
+canvas.addEventListener('click', event => {
+ if (exporting || touchEditing || !['touch','pen'].includes(previewPointerType)) return;
+ const rect = canvas.getBoundingClientRect();
+ const x = (event.clientX - rect.left) * canvas.width / rect.width;
+ const y = (event.clientY - rect.top) * canvas.height / rect.height;
+ const order = new Map(project.tracks.map((track, index) => [track.id,index]));
+ const take = activeClips(project,time).filter(isVisual)
+  .sort((a,b) => order.get(a.track)-order.get(b.track) || b.start-a.start)
+  .find(clip => {
+   if (clip.box) {
+    const {x:left,y:top,w,h} = clip.box;
+    if (x < left/100*canvas.width || x > (left+w)/100*canvas.width || y < top/100*canvas.height || y > (top+h)/100*canvas.height) return false;
+   }
+   const bounds = selectionBounds(clip);
+   return x >= bounds.x && x <= bounds.x+bounds.width && y >= bounds.y && y <= bounds.y+bounds.height;
+  });
+ if (!take) return;
+ pause();
+ select(take.id);
+ draw();
+});
+canvas.addEventListener('pointerdown',e=>{previewPointerType=e.pointerType;if(e.button!==0||!e.isPrimary||exporting||(e.pointerType!=='mouse'&&!touchEditing))return;pause();const rect=canvas.getBoundingClientRect(),point={x:(e.clientX-rect.left)*canvas.width/rect.width,y:(e.clientY-rect.top)*canvas.height/rect.height},active=activeClips(project,time).filter(c=>c.type!=='audio').reverse(),current=active.find(c=>c.id===selected);let chosen=current&&selectionBounds(current);const corner=chosen&&Math.hypot(point.x-chosen.x-chosen.width,point.y-chosen.y-chosen.height)<18;if(!corner){const c=active.find(c=>{const b=selectionBounds(c);return point.x>=b.x&&point.x<=b.x+b.width&&point.y>=b.y&&point.y<=b.y+b.height;});if(!c){select(null);draw();return;}select(c.id,e.shiftKey);if(e.shiftKey){draw();return;}chosen=selectionBounds(c);}const c=project.clips.find(c=>c.id===selected),before=structuredClone(c),cx=point.x,cy=point.y;let changed=false;canvas.setPointerCapture(e.pointerId);const move=ev=>{const x=(ev.clientX-rect.left)*canvas.width/rect.width,y=(ev.clientY-rect.top)*canvas.height/rect.height;if(!changed&&Math.hypot(x-cx,y-cy)<2)return;if(!changed){checkpoint();changed=true;}if(corner){const factor=Math.max(.05,Math.hypot(x-(chosen.x+chosen.width/2),y-(chosen.y+chosen.height/2))/Math.hypot(chosen.width/2,chosen.height/2));c.scale=clamp(before.scale*factor,1,500);if(before.keyframes)c.keyframes=before.keyframes.map(k=>({...k,scale:clamp(k.scale*factor,1,500)}));}else{const dx=(x-cx)/canvas.width*100,dy=(y-cy)/canvas.height*100;c.x=clamp(before.x+dx,-100,200);c.y=clamp(before.y+dy,-100,200);if(before.keyframes)c.keyframes=before.keyframes.map(k=>({...k,x:clamp(k.x+dx,-100,200),y:clamp(k.y+dy,-100,200)}));}draw();};const up=()=>{canvas.removeEventListener('pointermove',move);canvas.removeEventListener('pointerup',up);canvas.removeEventListener('pointercancel',up);if(changed){renderInspector();queueSave();}};canvas.addEventListener('pointermove',move);canvas.addEventListener('pointerup',up,{once:true});canvas.addEventListener('pointercancel',up,{once:true});draw();});
 async function saveCover(){const out=document.createElement('canvas');Object.assign(out,projectSize(project.ratio,1080));const sources=new Map(),inputs=[];try{for(const c of activeClips(project,time)){const a=assets.get(c.assetId);if(c.type==='image'&&a?.image)sources.set(c.id,a.image);if(c.type==='video'){if(!a?.blob)throw Error('Reconecte o vídeo para gerar a capa.');const input=new Input({formats:ALL_FORMATS,source:new BlobSource(a.blob)});inputs.push(input);const track=await input.getPrimaryVideoTrack(),frame=await new CanvasSink(track,{height:out.height}).getCanvas(sourceAt(c,time));if(frame)sources.set(c.id,frame.canvas);}}renderFrame(out.getContext('2d'),project,time,sources);const blob=await new Promise(r=>out.toBlob(r));if(!blob)throw Error('Não foi possível gerar a capa.');download(blob,project.name+'_Capa.png');}finally{inputs.forEach(i=>i.dispose());}}
 function renderTrackPicker(c,el){if(!c)return;const type=({video:'visual',image:'visual',audio:'audio',text:'text',caption:'caption'})[c.type],tracks=project.tracks.filter(t=>t.type===type);if(tracks.length<2)return;const section=document.createElement('div');section.className='inspector-section';section.innerHTML=`<label class="field">Faixa da camada<select id="clip-track-select">${tracks.map(t=>`<option value="${esc(t.id)}" ${t.id===c.track?'selected':''}>${esc(t.name)}</option>`).join('')}</select></label>`;el.querySelector('.selected-media')?.after(section);section.querySelector('select').onchange=e=>{checkpoint();c.track=e.target.value;renderAll();queueSave();};}

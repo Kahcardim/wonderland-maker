@@ -194,3 +194,11 @@
   #timeline-navigation-toggle::after { content: "⌄"; margin-left: 6px; }
   #timeline-navigation-toggle[aria-expanded=false] + .timeline-navigation { display: none; }
 }
+
+#replace-take[hidden] { display: none; }
+#preview-focus-dialog #replace-take { display: none; }
+.replace-take-options { display: grid; gap: 6px; }
+.replace-take-options .button { width: 100%; }
+@media (max-width: 820px) {
+  #replace-take { min-height: 44px; }
+}
