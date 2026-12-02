@@ -1,3 +1,4 @@
+import {setupWorkspacePanels} from './workspace-panels.js?v=1';
 import {LAYOUTS,applyLayout} from './layouts.js?v=0.5.2';
 import {setupStudio} from './studio-pro.js?v=0.5.2';
 import {sourceAt,speedAt,integratedSpeed,slicedSpeed} from './edit-tools.js?v=0.5.2';
@@ -319,6 +320,7 @@ $('#inspector-close').onclick=()=>inspectorDialog.close();
 inspectorDialog.addEventListener('close',()=>{if(inspectorToggle.getClientRects().length)inspectorToggle.focus({preventScroll:true});});
 placeInspector();
 matchMedia('(max-width: 960px)').addEventListener('change',placeInspector);
+setupWorkspacePanels($('.workspace'));
 for(const dialog of $$('dialog:not([aria-labelledby])')){
  const title=dialog.querySelector('h2');
  if(title){title.id=dialog.id+'-title';dialog.setAttribute('aria-labelledby',title.id);}

@@ -4,6 +4,12 @@ Com Node.js 22 ou superior, execute `npm start` e abra `http://127.0.0.1:3000`. 
 
 O workflow .github/workflows/maker.yml testa pushes e pull requests. Na main, publica dist após os testes quando Pages está habilitado com GitHub Actions. Para migrar projetos locais entre endereços, exporte os projetos e mídias pelo editor.
 
+## Área de trabalho
+
+No desktop, arraste o divisor horizontal para redistribuir a altura entre a prévia e a linha do tempo. Os divisores verticais ajustam a biblioteca e, quando o painel estiver acoplado, as propriedades. Com um divisor em foco, use as setas para ajustar, Shift para passos maiores, Home/End para os limites e Enter para alternar entre o mínimo e a última posição. Clique duas vezes no divisor para restaurar seu tamanho padrão.
+
+No menu de disposição, escolha **Equilibrado**, **Prévia maior** ou **Linha do tempo maior**. O menu também funciona em telas compactas, onde os painéis ficam empilhados. O navegador guarda a disposição e os ajustes de largura para os próximos projetos.
+
 ## Uso no celular
 
 Projetos, desfazer/refazer, exportação e as ferramentas de edição estão disponíveis em telas compactas. Na linha do tempo, deslize para navegar e toque para selecionar. Em **Ajustes**, informe início e duração sem arrastar. Ative **Arrastar clipes** para mover ou aparar diretamente pelo toque. O controle **Posição da prévia** também aceita as setas do teclado.

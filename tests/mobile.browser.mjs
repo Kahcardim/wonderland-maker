@@ -46,6 +46,54 @@ try {
       await page.waitForFunction(() => document.querySelector('#timeline-position').max === '15');
       assert.ok(await checkNoOverflow(), `Editor excede a largura em ${width}px`);
 
+      const viewer = page.locator('.viewer');
+      const timeline = page.locator('#workspace-timeline');
+      const workspaceLayout = page.getByRole('combobox', { name: 'Disposição da área de trabalho' });
+      const originalViewer = (await viewer.boundingBox()).height;
+      const originalTimeline = (await timeline.boundingBox()).height;
+      await workspaceLayout.selectOption('preview');
+      assert.ok((await viewer.boundingBox()).height > originalViewer, 'Prévia maior');
+      await workspaceLayout.selectOption('timeline');
+      assert.ok((await timeline.boundingBox()).height > originalTimeline, 'Linha do tempo maior');
+      await workspaceLayout.selectOption('balanced');
+      assert.ok(await checkNoOverflow());
+
+      const timelineHandle = page.getByRole('separator', { name: 'Altura da linha do tempo' });
+      if (touch) {
+        assert.ok(await timelineHandle.isHidden());
+      } else {
+        const value = handle => handle.getAttribute('aria-valuenow').then(Number);
+        const before = await value(timelineHandle);
+        const grip = await timelineHandle.boundingBox();
+        await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+        await page.mouse.down();
+        await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2 + 45, { steps: 5 });
+        await page.mouse.up();
+        assert.ok(await value(timelineHandle) < before, 'Arrastar para baixo amplia a prévia');
+        assert.ok((await viewer.boundingBox()).height > originalViewer);
+        assert.equal(await workspaceLayout.inputValue(), 'custom');
+
+        const libraryHandle = page.getByRole('separator', { name: 'Largura da biblioteca' });
+        const libraryBefore = (await page.locator('#workspace-library').boundingBox()).width;
+        await libraryHandle.press('Shift+ArrowRight');
+        assert.equal((await page.locator('#workspace-library').boundingBox()).width, libraryBefore + 40);
+        const inspectorHandle = page.getByRole('separator', { name: 'Largura das propriedades' });
+        const inspectorBefore = await value(inspectorHandle);
+        await inspectorHandle.press('ArrowLeft');
+        assert.equal(await value(inspectorHandle), inspectorBefore + 10);
+        await timelineHandle.press('Home');
+        assert.equal(await value(timelineHandle), Number(await timelineHandle.getAttribute('aria-valuemin')));
+
+        await page.reload();
+        await page.waitForFunction(() => document.querySelector('#timeline-position').max === '15');
+        assert.equal(await workspaceLayout.inputValue(), 'custom');
+        assert.equal(await value(libraryHandle), libraryBefore + 40);
+        assert.equal(await value(inspectorHandle), inspectorBefore + 10);
+        await timelineHandle.dblclick();
+        assert.equal(await workspaceLayout.inputValue(), 'balanced');
+        assert.ok(await checkNoOverflow());
+      }
+
       for (const name of ['Projetos', 'Desfazer', 'Refazer', 'Exportar vídeo']) {
         const control = page.getByRole('button', { name, exact: true });
         assert.ok(await control.isVisible(), `${name} indisponível em ${width}px`);
