@@ -79,6 +79,7 @@ export function setupEditingPanels() {
   const inspector = document.querySelector('#workspace-inspector');
   const inspectorDialog = document.querySelector('#inspector-dialog');
   const adjustments = document.querySelector('#inspector-toggle');
+  const editTake = document.querySelector('#edit-take');
   const rail = workspace.querySelector('.rail');
   const toggles = [...rail.querySelectorAll('[data-tab]')];
   const studio = document.querySelector('#studio-tools');
@@ -114,7 +115,7 @@ export function setupEditingPanels() {
     dismiss(false);
     const docked = compact.matches;
     studio.classList.toggle('rail-item', docked);
-    for (const toggle of [...toggles, adjustments]) {
+    for (const toggle of [...toggles, adjustments, editTake]) {
       if (docked) toggle.setAttribute('aria-expanded', 'false');
       else toggle.removeAttribute('aria-expanded');
     }
@@ -142,6 +143,7 @@ export function setupEditingPanels() {
     if (compact.matches) openPanel(inspector, adjustments);
     else inspectorDialog.showModal();
   };
+  editTake.onclick = () => { if (compact.matches) openPanel(inspector, editTake); };
   document.querySelector('#mobile-library-close').onclick = () => dismiss();
   document.querySelector('#inspector-close').onclick = () => {
     if (compact.matches) dismiss();
@@ -152,7 +154,7 @@ export function setupEditingPanels() {
   });
 
   document.addEventListener('pointerdown', event => {
-    if (activePanel && !activePanel.contains(event.target) && !event.target.closest('.rail, #inspector-toggle')) dismiss(false);
+    if (activePanel && !activePanel.contains(event.target) && !event.target.closest('.rail, #inspector-toggle, #edit-take')) dismiss(false);
   });
   document.addEventListener('keydown', event => {
     if (event.key === 'Escape' && activePanel && !document.querySelector('dialog[open]')) dismiss();

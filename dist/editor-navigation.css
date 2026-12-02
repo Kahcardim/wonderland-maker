@@ -1,3 +1,4 @@
+#timeline-navigation-toggle, #edit-take { display: none; }
 .workspace-layout-picker { display: none; }
 #mobile-library-close, #preview-focus-close { display: none; }
 #preview-focus-dialog {
@@ -171,7 +172,25 @@
   .timeline-toolbar .timeline-tools .header-divider { display: none; }
   .timeline-toolbar .zoom-controls { flex-wrap: nowrap; }
   .timeline-navigation { gap: 0; }
+  #edit-take:not([hidden]) { grid-area: title; display: inline-flex; min-height: 44px; justify-self: start; }
+  .timeline-toolbar:has(#edit-take:not([hidden])) .timeline-heading { visibility: hidden; }
+  .clip.selected .trim-handle { touch-action: none; width: min(18px, 32%); }
+  .clip.selected .trim-handle::after { background: #e0caff; width: 2px; }
+  .transition-marker { top: 0; height: 16px; min-width: 16px; }
+  .lane .clip { top: 12px; height: 33px; }
   .timeline-position, .timeline-choice { padding-inline: 8px; font-size: 12px; }
   .clip-index-filters { grid-template-columns: minmax(0, 1fr); }
   #clip-index-results button { min-height: 50px; }
+}
+
+@media (max-width: 520px) {
+  #timeline-navigation-toggle {
+    display: flex;
+    align-items: center;
+    min-height: 30px;
+    align-self: flex-start;
+    margin: 2px 8px;
+  }
+  #timeline-navigation-toggle::after { content: "⌄"; margin-left: 6px; }
+  #timeline-navigation-toggle[aria-expanded=false] + .timeline-navigation { display: none; }
 }

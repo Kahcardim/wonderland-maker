@@ -43,7 +43,7 @@ try {
       await press(preview.getByRole('button', { name: 'Fechar prévia' }));
       await press(template);
 
-      await page.getByRole('slider', { name: 'Posição da prévia' }).waitFor();
+      await page.locator('#timeline-position').waitFor({ state: 'attached' });
       await page.waitForFunction(() => document.querySelector('#timeline-position').max === '15');
       assert.ok(await checkNoOverflow(), `Editor excede a largura em ${width}px`);
 
@@ -190,6 +190,7 @@ try {
       assert.equal(await page.locator(':focus').getAttribute('id'), 'projects');
 
       const position = page.getByRole('slider', { name: 'Posição da prévia' });
+      if (width <= 520) await press(page.getByRole('button', { name: 'Tempo e clipes' }));
       await position.fill('2');
       assert.match(await position.getAttribute('aria-valuetext'), /^2\.00 de 15\.00/);
 
@@ -265,6 +266,49 @@ try {
         await press(page.locator('#zoom-fit'));
         assert.ok(await excessX() <= 2, 'Projeto longo cabe em Ver tudo');
         assert.ok(await page.locator('#ruler-scale .ruler-mark').count() < 25);
+
+        await page.goto(origin + '/editor.html?template=festa-tour');
+        await page.waitForFunction(() => document.querySelector('#project-name').value === 'Tour do espaço');
+        const takes = page.locator('#lanes [data-track="v1"] .clip');
+        const firstTake = takes.first();
+        await firstTake.waitFor();
+        assert.ok(await page.locator('#timeline-navigation').isHidden());
+        await firstTake.tap();
+        assert.equal(await firstTake.getAttribute('aria-pressed'), 'true');
+        const tappedTime = await page.locator('#timeline-position').inputValue().then(Number);
+        assert.ok(tappedTime > .05 && tappedTime < 3, 'Toque posiciona o cursor dentro do take');
+
+        const takeEditor = page.getByRole('button', { name: 'Editar clipe' });
+        await takeEditor.tap();
+        const takeInspector = page.locator('#workspace-inspector');
+        const takeDuration = takeInspector.getByLabel('Duração (s)');
+        await takeDuration.fill('2.6');
+        await takeDuration.press('Tab');
+        assert.equal(await takeInspector.getByLabel('Duração (s)').inputValue(), '2.6');
+        await takeInspector.getByRole('button', { name: 'Fechar propriedades' }).tap();
+
+        if (!useWebKit) {
+          await page.getByRole('button', { name: 'Encaixe magnético' }).tap();
+          const trim = firstTake.locator('[data-trim=right]');
+          assert.equal(await trim.evaluate(el => getComputedStyle(el).touchAction), 'none');
+          const client = await context.newCDPSession(page);
+          await trim.scrollIntoViewIfNeeded();
+          const grip = await trim.boundingBox();
+          const x = Math.round(grip.x + grip.width / 2);
+          const y = Math.round(grip.y + grip.height / 2);
+          const previous = await firstTake.evaluate(el => parseFloat(el.style.width));
+          await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+          await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x - 8, y }] });
+          await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+          assert.ok(await firstTake.evaluate(el => parseFloat(el.style.width)) < previous);
+          await client.detach();
+        }
+
+        await firstTake.tap();
+        const beforeSplit = await takes.count();
+        await page.getByRole('button', { name: 'Dividir clipe' }).tap();
+        assert.equal(await takes.count(), beforeSplit + 1);
+        assert.equal(await page.locator('#lanes [data-track="v1"] .clip[aria-pressed=true]').count(), 1);
       }
       assert.deepEqual(errors, []);
       console.log(`${useWebKit ? 'WebKit' : 'Chromium'} ${width}px · galeria, painéis, busca, zoom, legendas e exportação`);
