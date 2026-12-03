@@ -58,11 +58,32 @@ async function dbEntries(store){return new Promise((resolve,reject)=>{const tx=d
 async function versions(){return (await dbEntries('projects')).filter(x=>String(x.key).startsWith('version:'+project.id+':')).map(x=>({...x.value,key:x.key})).sort((a,b)=>b.updatedAt-a.updatedAt);}
 async function saveVersion(force=true,saved={...snapshot(),updatedAt:Date.now()}){const list=(await dbEntries('projects')).filter(x=>String(x.key).startsWith('version:'+saved.id+':')).sort((a,b)=>b.value.updatedAt-a.value.updatedAt);if(!force&&list[0]&&Date.now()-list[0].value.updatedAt<300000)return;await dbPut('projects','version:'+saved.id+':'+saved.updatedAt,saved);for(const x of list.slice(19))await dbDelete('projects',x.key);}
 async function openDB(){return new Promise((resolve,reject)=>{const request=indexedDB.open('alice-studio-v1',1);request.onupgradeneeded=()=>{request.result.createObjectStore('projects');request.result.createObjectStore('media');};request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);});}
-async function dbGet(store,key){if(!db)return null;return new Promise((resolve,reject)=>{const request=db.transaction(store).objectStore(store).get(key);request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);});}
+async function dbGet(store,key){if(!db)return null;return new Promise((resolve,reject)=>{const request=db.transaction(store).objectStore(store).get(key);request.onsuccess=()=>{
+ const value=request.result;
+ if(store==='media'&&value?.bytes instanceof ArrayBuffer&&!value.blob){
+  const {bytes,...metadata}=value;
+  resolve({...metadata,blob:new Blob([bytes],{type:metadata.mime})});
+ }else resolve(value);
+};request.onerror=()=>reject(request.error);});}
 async function dbPut(store,key,value){if(!db)throw Error('Armazenamento indisponível');return new Promise((resolve,reject)=>{const tx=db.transaction(store,'readwrite');tx.objectStore(store).put(value,key);tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);});}
 function queueSave(){if(booting)return;clearTimeout(saveTimer);$('#save-state').textContent=storageOkay?'Salvando no navegador…':'Baixe o projeto para guardar a edição';saveTimer=setTimeout(saveNow,450);}
 async function saveNow(){clearTimeout(saveTimer);try{const saved={...snapshot(),updatedAt:Date.now()};await dbPut('projects','saved:'+project.id,saved);await dbPut('projects','current',saved);await saveVersion(false,saved);$('#save-state').textContent=storageOkay?'Salvo neste navegador':'Edição salva · algumas mídias precisam ser reconectadas';}catch{$('#save-state').textContent='Sem salvamento local · baixe o projeto';storageOkay=false;}}
-async function storeAsset(a){try{await dbPut('media',a.id,{blob:a.blob,name:a.name,type:a.type,size:a.size,mime:a.mime,duration:a.duration});}catch{storageOkay=false;toast('Sem espaço para guardar a mídia neste navegador. Baixe o projeto e mantenha os arquivos originais.',true);}}
+async function storeAsset(a){
+ const {id,name,type,size,mime,duration,blob}=a;
+ const metadata={name,type,size,mime,duration};
+ try{
+  try{await dbPut('media',id,{...metadata,blob});}
+  catch(error){
+   if(!db||error?.name==='QuotaExceededError'||!(blob instanceof File))throw error;
+   // Some IndexedDB implementations reject the handle of a picker-provided File.
+   const bytes=await blob.arrayBuffer();
+   await dbPut('media',id,{...metadata,bytes});
+  }
+ }catch{
+  storageOkay=false;
+  toast('Não foi possível guardar a mídia neste navegador. Baixe o projeto e mantenha os arquivos originais.',true);
+ }
+}
 function metadata(a){const {id,name,type,duration,size,mime,demoPath}=a;return {id,name,type,duration,size,mime,demoPath};}
 async function readPeaks(blob,length){
  if(length>60)return null;
