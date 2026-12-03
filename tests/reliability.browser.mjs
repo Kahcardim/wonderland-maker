@@ -7,7 +7,7 @@ import {chromium,devices,webkit} from 'playwright';
 import {blankProject,makeClip} from '../dist/model.js';
 
 const safari = process.env.MAKER_BROWSER === 'webkit';
-const photo = 'dist/assets/demo-poster.jpg';
+const photo = {name:'demo-poster.jpg',mimeType:'image/jpeg',buffer:await readFile('dist/assets/demo-poster.jpg')};
 const options = {timeout:45000};
 let browser, server, origin;
 
@@ -42,7 +42,12 @@ async function session(t, mobile=false) {
   return page;
 }
 async function saved(page) {
-  await page.getByText('Salvo neste navegador',{exact:true}).waitFor();
+  const status = page.locator('#save-state');
+  try {
+    await page.getByText('Salvo neste navegador',{exact:true}).waitFor({timeout:6000});
+  } catch (error) {
+    throw Error('Estado do salvamento: '+await status.textContent()+' | '+await page.locator('#toast').textContent(), {cause:error});
+  }
 }
 async function blank(page) {
   await page.goto(origin+'/editor.html?template=blank&ratio=9:16');
