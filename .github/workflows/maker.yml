@@ -18,6 +18,18 @@ jobs:
       - run: npm run test:mobile
         env:
           MAKER_BROWSER: webkit
+      - name: Verificar ferramentas de análise de mídia
+        run: |
+          if ! command -v ffprobe || ! command -v ffmpeg; then
+            sudo apt-get update
+            sudo apt-get install -y ffmpeg
+          fi
+      - name: Confiabilidade no Chromium e contrato MP4
+        run: npm run test:reliability
+      - name: Confiabilidade no WebKit
+        run: npm run test:reliability
+        env:
+          MAKER_BROWSER: webkit
       - name: Verificar servidor Node
         run: |
           npm start > /tmp/maker.log 2>&1 &

@@ -1,4 +1,23 @@
-# Verificação — Alice Studio
+# Verificação do Wonderland Maker
+
+## Regressão orientada a risco
+
+Cada caso Playwright usa um contexto isolado. O conjunto aplica particionamento de equivalência, valores de limite, transição de estados e priorização por consequência. [BSTQB CTFL 4.0](https://bstqb.online/files/syllabus_ctfl_4.0br.pdf) · [Playwright](https://playwright.dev/docs/best-practices)
+
+| Caso | Risco | Técnica | Verificação |
+| --- | --- | --- | --- |
+| WM-01 | Perda de edição após recarregar | Transição de estados | Mídia, nome e vínculo persistem após salvar e recarregar |
+| WM-02 | Projeto transferido abre sem mídia | Transição de estados | .alice em contexto novo sinaliza o arquivo ausente e o reconecta preservando o take |
+| WM-03 | Falha de armazenamento sem aviso | Transição de estados | Falha simulada no IndexedDB mostra aviso e permite baixar a edição em memória |
+| WM-04 | Arquivo de projeto inválido apaga a sessão | Equivalência | JSON truncado e estrutura inválida preservam a edição |
+| WM-05 | Arquivo corrompido trava as próximas importações | Equivalência | Foto corrompida é recusada e foto válida entra em seguida |
+| WM-06 | Legendas alteradas por um SRT sobreposto | Valores de limite | Segmentos adjacentes entram. Sobreposição de 1 ms é recusada |
+| WM-07 | Exportação acima dos limites de duração ou tamanho | Valores de limite | Imediatamente abaixo, no limite e acima de 5 minutos e 180 MB |
+| WM-08 | Exportação travada, arquivo mudo ou incompatível | Transição de estados e teste do arquivo | Cancelar, tentar novamente, baixar e decodificar MP4. Verificar dimensões, quadros, codecs, sinal estéreo e início/duração das trilhas |
+
+Relatos de perda de rascunhos no CapCut e de atraso de áudio no Premiere, junto à documentação do CapCut sobre exportação parada em 99%, orientaram os cenários. Os relatos mostram situações de uso específicas. [CapCut Community](https://www.reddit.com/r/CapCut/comments/1xircur/lost_all_my_projects/) · [Suporte CapCut](https://www.capcut.com/pt-br/help/export-stuck) · [Comunidade Adobe](https://community.adobe.com/questions-729/sound-offset-after-export-1414759)
+
+Use `npm run test:reliability` com FFmpeg e FFprobe no PATH. `MAKER_BROWSER=webkit` executa os casos 01 a 06. A verificação de alinhamento no MP4 compara os timestamps e a duração das trilhas em uma amostra de 2 segundos. Permanecem para outra rodada a deriva em vídeos longos, fontes VFR, desempenho, dispositivos físicos e homologação.
 
 ## Rodada v0.2 — 01/12/2026
 
