@@ -44,7 +44,7 @@ Editor pessoal de vídeo de Haze. Primeira versão funcional, com interface em p
 
 ## Arquitetura
 
-Site estático sem build. `dist/app.js`: interface, edição, persistência e prévia. `dist/model.js`: modelo validado e compositor compartilhado. `dist/exporter.js`: leitura sequencial de quadros e mixagem em janelas de dois segundos. Bibliotecas locais em `dist/vendor/`, sem CDN em runtime.
+Site estático sem etapa de compilação. `dist/app.js`: interface, edição, persistência e prévia. `dist/model.js`: modelo validado e compositor compartilhado. `dist/exporter.js`: leitura sequencial de quadros e mixagem em janelas de dois segundos. Bibliotecas locais em `dist/vendor/`, sem CDN em runtime.
 
 As exportações usam `compositor.js` na prévia e no arquivo final. `captions.js`, `transitions.js` e `panels.js` concentram os refinamentos. O áudio é mixado em janelas de meio segundo e codificado antes do vídeo; os pacotes comprimidos ocupam cerca de 7,2 MB no limite de cinco minutos a 192 kbps. O arquivo final é acumulado em memória. Esperas de processamento têm limite de 30 segundos e cancelamento recuperável; a saída confere a contagem de quadros antes de indicar sucesso.
 
@@ -53,6 +53,10 @@ As exportações usam `compositor.js` na prévia e no arquivo final. `captions.j
 `npm test` executa testes de cortes, limites de mídia, faixas, fades, formatos e validação de projetos. `npm run check` verifica sintaxe.
 
 Verificações de navegador e arquivos estão registradas em `QA.md`. Esses resultados não constituem homologação do usuário, nem teste de desempenho no Dell dele.
+
+## Histórico de versões — limitações abaixo se aplicam à versão indicada
+
+As seções v0.2 a v0.5.2 registram a evolução. Afirmações antigas sobre ausência de IA, keyframes, proxies ou MP4 não descrevem o estado atual quando uma versão posterior registra a implementação ou correção.
 
 ## Limites da v0.2
 
@@ -74,7 +78,7 @@ Verificações de navegador e arquivos estão registradas em `QA.md`. Esses resu
 3. Mais faixas de títulos/legendas, seleção no canvas e keyframes.
 4. Legendas SRT, templates, biblioteca de fontes e transições.
 
-Não há serviços pagos configurados nesta versão. A publicação mantém o site privado.
+Não há serviços pagos configurados nesta versão. A visibilidade da hospedagem depende da configuração de publicação; executar localmente não publica o conteúdo. Não presumir hospedagem privada a partir desta descrição histórica.
 
 ## Refinamento visual v0.3 — 01/12/2026
 
@@ -118,7 +122,7 @@ Evidência real: Casa_Goes_Editorial_FullHD.mp4 baixado pelo botão do editor; H
 
 Botão **Gerar legendas do vídeo** no painel Legendas: Whisper tiny quantizado, PT/EN/ES, reconhecimento local com revisão de texto/tempo e áudio de conferência. O modelo só é carregado ao gerar legendas. Ferramentas abre Montagem, Áudio, Finalização, Marca e modelos e Arquivos. Inclui novas faixas, multisseleção, grupos, edição por transcrição, curvas de velocidade, tratamento de áudio, cor, guias, capas, modelos pessoais, backup portátil, versões e proxies.
 
-Detalhes, limites e evidências atuais em `IMPLEMENTATION_PLAN.md`. O histórico abaixo pertence às releases anteriores; a v0.5.0 ainda depende de QA visual integrado e benchmark no Dell, pois a política deste ambiente bloqueou a prévia. Rastreamento de objeto é experimental, por template, até 20 s e 60 pontos. Nenhum serviço pago está configurado.
+Detalhes, limites e evidências atuais neste README, em `QA.md` e nos módulos `dist/studio-pro.js` e `dist/edit-tools.js`. O histórico abaixo pertence às releases anteriores; a v0.5.0 ainda depende de QA visual integrado e benchmark no Dell, pois a política deste ambiente bloqueou a prévia. Rastreamento de objeto é experimental, por template, até 20 s e 60 pontos. Nenhum serviço pago está configurado.
 
 Verificação: `npm run check` e `npm test` (43 casos). Integração de áudio independente do navegador: instalar `node-web-audio-api@2.3.0` em ambiente de QA e executar `scripts/verify-audio.mjs`; `ALICE_AUDIO_QA_MODULE` pode apontar para o `index.js` instalado. Três cenários reais de renderização verificam 1×, 2× e rampa contra uma referência analítica. Esse teste não substitui exportação completa no navegador.
 
@@ -131,3 +135,31 @@ Painéis **Modelos** e **Layouts** com seis modelos completos e seis composiçõ
 ## v0.5.2 — WonderlandMaker
 
 Nome visível do editor atualizado para WonderlandMaker. Assinatura: “Aonde as coisas mais incríveis e inacreditáveis acontecem.” Alice substitui a letra da marca e tartaruga substitui o avatar H na home e no editor. Artes existentes do usuário, com enquadramento CSS: “Alice, fones, gato e borboleta.png” e detalhe “Foco” de “Pacote de Tartarugas Neon: Sempre Avança.png”. IndexedDB, arquivos .alice e projetos preservados.
+
+## Competências, ferramentas e uso de IA
+
+Revisão documental: **05/12/2026**. Base técnica inspecionada: `f70c2f9159df5b6dd4ad82bb58d6493bc2f6aae6`.
+
+| Dimensão | Participação / evidência |
+| --- | --- |
+| Ferramentas e conhecimentos aplicados | JavaScript modular, Canvas, IndexedDB, Web Workers, WebCodecs, composição audiovisual, FFmpeg/WASM, Whisper/Transformers.js, Playwright e GitHub Actions. |
+| Kauan Cardim (Haze) | Concepção e direção do editor, casos reais Casa Góes/Projeto Vida, identificação de defeitos de takes e mobile, exigência de MP4, priorização de UX, critérios de aceite e solicitação de regressão orientada a risco. |
+| IA como assistente de desenvolvimento | Usada no desenvolvimento para pesquisa, implementação, diagnóstico, testes e documentação. No produto, Whisper realiza transcrição local; isso é distinto da IA usada para programar o editor. |
+
+### Rastreabilidade técnica
+
+- [`dist/model.js`](dist/model.js)
+- [`dist/compositor.js`](dist/compositor.js)
+- [`dist/exporter.js`](dist/exporter.js)
+- [`dist/speech.js`](dist/speech.js)
+- [`tests/mobile.browser.mjs`](tests/mobile.browser.mjs)
+- [`tests/reliability.browser.mjs`](tests/reliability.browser.mjs)
+- [`QA.md`](QA.md)
+
+### Evidência e limites da avaliação
+
+Execução consultada: [GitHub Actions](https://github.com/Kahcardim/wonderland-maker/actions/runs/47081043799), resultado `success` na revisão `f70c2f9159df`. Isso vale para os jobs dessa execução; não representa homologação humana ou todos os cenários possíveis.
+
+Esta revisão conferiu documentação, estrutura e configurações; não reexecutou o produto nem atribui percentual humano/IA, horas de trabalho ou domínio autônomo de todas as bibliotecas. Autoria por arquivo, prompts, modelos e versões usados em cada sessão histórica não estão integralmente registrados. Uso de uma ferramenta com assistência não equivale a certificação nela.
+
+**IMPLEMENTADO** requer código identificável; **TESTADO** requer execução identificada; **APROVADO** e **HOMOLOGADO** exigem aceite humano explícito para o escopo correspondente. CI verde não substitui esses aceites.
